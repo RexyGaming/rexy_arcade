@@ -62,6 +62,22 @@ def extract_images(doc, lid):
     return saved
 
 
+UNPUBLISHED = os.path.join(ROOT, 'games', 'racer', 'levels', 'unpublished.json')
+
+
+def unpublish(lid):
+    # published now: off the editor's "Not in the arcade yet" list (tools/stage_level.py)
+    if not os.path.exists(UNPUBLISHED):
+        return
+    with io.open(UNPUBLISHED, encoding='utf-8') as f:
+        drafts = json.load(f)
+    left = [d for d in drafts if d['id'] != lid]
+    if len(left) != len(drafts):
+        with io.open(UNPUBLISHED, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(left, f, ensure_ascii=False, indent=2)
+            f.write('\n')
+
+
 def main(path):
     with io.open(path, encoding='utf-8') as f:
         doc = json.load(f)
@@ -117,6 +133,7 @@ def main(path):
     with io.open(gpath, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(games, f, ensure_ascii=False, indent=2)
         f.write('\n')
+    unpublish(lid)
 
     print('%s level %s: %d roads, %d kerbs, %d furniture, %d coins, %d checkpoints, medals %s/%s/%s' % (
         'added' if is_new else 'updated', lid, len(doc.get('roads', [])), len(doc.get('kerbs', [])),

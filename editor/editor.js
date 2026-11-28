@@ -1770,6 +1770,15 @@ async function populateOpen() {
     KNOWN = games.filter(g => /racer\/index\.html\?level=/.test(g.url || ''));
     for (const g of KNOWN) sel.append(h('option', { value: g.id }, g.title.replace(/^Rexy Racer\s*—\s*/, '')));
   } catch (e) { sel.append(h('option', { value: '', disabled: true }, '(arcade levels unavailable)')); }
+  // levels in the arcade folder that aren't published yet (tools/stage_level.py; add_level.py takes them off)
+  try {
+    const drafts = (await (await fetch('../games/racer/levels/unpublished.json', { cache: 'no-cache' })).json()).filter(d => !KNOWN.some(g => g.id === d.id));
+    if (drafts.length) {
+      const grp = h('optgroup', { label: 'Not in the arcade yet' });
+      for (const d of drafts) grp.append(h('option', { value: d.id }, d.title));
+      sel.append(grp);
+    }
+  } catch (e) { /* none */ }
   sel.onchange = async () => {
     const id = sel.value; sel.value = '';
     if (!id || !confirmReplace()) return;
