@@ -1,5 +1,59 @@
 [
   {
+    "id": "cloud",
+    "title": "Rexy Racer — Cloud",
+    "description": "This cloud has no silver lining. ",
+    "thumb": "art/cloud.png",
+    "url": "games/racer/index.html?level=cloud",
+    "inputs": [
+      "rexy_wheels",
+      "mouse"
+    ],
+    "score": {
+      "type": "time",
+      "base": 600000,
+      "decimals": 2,
+      "note": "Submitted as base minus total milliseconds, so faster is a higher score."
+    },
+    "status": "live"
+  },
+  {
+    "id": "figure-eight",
+    "title": "Rexy Racer — Figure Eight",
+    "description": "Steady hands. Follow the track, don't touch the walls.",
+    "thumb": "art/figure-eight.png",
+    "url": "games/racer/index.html?level=figure-eight",
+    "inputs": [
+      "rexy_wheels",
+      "mouse"
+    ],
+    "score": {
+      "type": "time",
+      "base": 600000,
+      "decimals": 2,
+      "note": "Submitted as base minus total milliseconds, so faster is a higher score."
+    },
+    "status": "live"
+  },
+  {
+    "id": "five-point-star",
+    "title": "Rexy Racer — Five-Point Star",
+    "description": "Be the star you've always wanted to be.",
+    "thumb": "art/five-point-star.png",
+    "url": "games/racer/index.html?level=five-point-star",
+    "inputs": [
+      "rexy_wheels",
+      "mouse"
+    ],
+    "score": {
+      "type": "time",
+      "base": 600000,
+      "decimals": 2,
+      "note": "Submitted as base minus total milliseconds, so faster is a higher score."
+    },
+    "status": "live"
+  },
+  {
     "id": "rexy-racer-aco",
     "title": "Rexy Racer — ACO Logo",
     "description": "Steady-hand time trial. Follow the track, don't touch the walls.",
