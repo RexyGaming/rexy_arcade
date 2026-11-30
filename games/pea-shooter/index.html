@@ -259,11 +259,11 @@ const LEVELS = [{
     ...jars(-1.11, EL, LS, false, 3), ...jars(0.04, EL, LB, false, 3),
     ...jars(-1.46, SL, LS, true, 3), ...jars(-0.24, SL, LB, true, 3), ...jars(0.38, SL, LS, true, 3),
     // on the island, right in front of you
-    {t:'bowl',x:-0.5,z:0.2},
-    {t:'apple',x:-0.45,z:0.17,y:CT+0.02},{t:'orange',x:-0.55,z:0.17,y:CT+0.02},{t:'apple',x:-0.5,z:0.26,y:CT+0.02,o:{color:0x86c43a}},
-    {t:'mug',x:0.55,z:-0.25,o:{color:0xe8a33a}},{t:'mug',x:0.6,z:0.22,o:{color:0x2f6fb0}},
-    {t:'jar',x:0.52,z:-0.02,o:{fill:0xfaf7ee,lid:0x2f6fb0,label:'SUGAR',grain:true}},
-    {t:'blender',x:-0.55,z:-0.3},
+    {t:'bowl',x:-0.85,z:0.35},
+    {t:'apple',x:-0.8,z:0.32,y:CT+0.02},{t:'orange',x:-0.9,z:0.32,y:CT+0.02},{t:'apple',x:-0.85,z:0.41,y:CT+0.02,o:{color:0x86c43a}},
+    {t:'mug',x:0.85,z:-0.4,o:{color:0xe8a33a}},{t:'mug',x:0.95,z:0.35,o:{color:0x2f6fb0}},
+    {t:'jar',x:0.92,z:-0.02,o:{fill:0xfaf7ee,lid:0x2f6fb0,label:'SUGAR',grain:true}},
+    {t:'blender',x:-0.9,z:-0.4},
   ]
 }];
 
@@ -295,9 +295,11 @@ world.defaultContactMaterial.friction = 0.3;
 world.defaultContactMaterial.restitution = 0.1;
 const mStatic = new CANNON.Material('static'), mWall = new CANNON.Material('wall');
 const mItem = new CANNON.Material('item'), mPea = new CANNON.Material('pea');
+const mSlide = new CANNON.Material('slide');   // slick-bottomed things (the fruit bowl) that should skid off a worktop
 const cm = (a, b, friction, restitution) => world.addContactMaterial(new CANNON.ContactMaterial(a, b, { friction, restitution }));
 cm(mItem, mStatic, 0.2, 0.12); cm(mItem, mWall, 0.15, 0.85); cm(mItem, mItem, 0.35, 0.15);
 cm(mPea, mItem, 0.2, 0.3); cm(mPea, mStatic, 0.4, 0.35); cm(mPea, mWall, 0.3, 0.4); cm(mPea, mPea, 0.3, 0.3);
+cm(mSlide, mStatic, 0, 0.1);   // no worktop friction (the engine's friction grips far too hard on flat bases); damping slows it instead cm(mSlide, mWall, 0.15, 0.85); cm(mSlide, mItem, 0.3, 0.15); cm(mSlide, mPea, 0.2, 0.3);
 
 // =====================================================================
 //  TEXTURES & MATERIALS
@@ -477,12 +479,15 @@ function makeDoor(o) {
   D.openDoor = () => { if (!D.isOpen) { D.isOpen = true; D.target = D.open; sfx.creak(); } };
   D.closeDoor = () => { D.isOpen = false; D.target = D.closed; };
   D.rattle = () => { D.wobT = 0.3; sfx.clunk(); };
+  D.peek = () => { if (D.isOpen) return; D.target = D.closed + (D.open - D.closed) * 0.22; D.peekT = 0.35; sfx.creak(); };
   pivot.updateMatrixWorld(true); syncBodyTo(body, mesh);
   doors.push(D); return D;
 }
 function updateDoors(dt) {
   for (const D of doors) {
     if (D.dead) continue;
+    if (D.peekT > 0) { D.peekT -= dt; if (D.peekT <= 0 && !D.isOpen) { D.target = D.closed; D.peekClose = true; } }
+    if (D.peekClose && D.angle === D.target) { D.peekClose = false; sfx.clunk(); }
     const moving = D.angle !== D.target || D.wobT > 0;
     if (!moving) continue;
     const sp = 5 * dt; D.angle += Math.max(-sp, Math.min(sp, D.target - D.angle));
@@ -575,10 +580,10 @@ function buildKitchen() {
     addMesh(new THREE.CylinderGeometry(r, r, 0.004, 32), std(0x55302a, { roughness: .3 }), -0.6 + dx, CT + 0.009, hz + dz, { cast: false });
 
   // island + turret base
-  staticBox(1.4, CT - 0.04, 0.8, 0, (CT - 0.04) / 2, 0, M.cab);
-  addMesh(new THREE.BoxGeometry(1.46, 0.04, 0.86), woodMat(1.5), 0, CT - 0.02, 0);
-  staticBody(1.46, 0.04, 0.86, 0, CT - 0.02, 0);
-  SURF.push({ x0: -0.73, x1: 0.73, z0: -0.43, z1: 0.43, y: CT });
+  staticBox(2.2, CT - 0.04, 1.3, 0, (CT - 0.04) / 2, 0, M.cab);
+  addMesh(new THREE.BoxGeometry(2.26, 0.04, 1.36), woodMat(2.3), 0, CT - 0.02, 0);
+  staticBody(2.26, 0.04, 1.36, 0, CT - 0.02, 0);
+  SURF.push({ x0: -1.13, x1: 1.13, z0: -0.68, z1: 0.68, y: CT });
   addMesh(new THREE.CylinderGeometry(0.2, 0.24, 0.07, 32), std(0x3a4a33, { metalness: .5, roughness: .4 }), 0, CT + 0.035, 0);
   addMesh(new THREE.CylinderGeometry(0.05, 0.06, 0.28, 16), M.steel, 0, CT + 0.2, 0);
 
@@ -683,10 +688,8 @@ function cupboardHit(D, p, along, ly, P, pt) {
   if (p.kind === 'f' && onHandle) {
     D.openDoor();
     if (!secret('cupboard', 200, '🚪 CUPBOARD OPEN!')) award(50, pt);
-  } else {
-    D.rattle();
-    if (onHandle) floatText('needs a ❄ pea!', pt, 'hint');
-  }
+  } else if (onHandle) D.peek();   // a normal pea on the handle bumps it ajar, then it swings shut — the clue
+  else D.rattle();
 }
 
 // ---------- fridge + freezer ----------
@@ -760,21 +763,23 @@ function buildMicrowave() {
   const dispTex = new THREE.CanvasTexture(dispCanvas); dispTex.colorSpace = THREE.SRGBColorSpace;
   addMesh(new THREE.PlaneGeometry(0.09, 0.034), new THREE.MeshBasicMaterial({ map: dispTex }), x0 + 0.004, y + 0.235, (zDiv + z1) / 2, { ry: -Math.PI / 2, cast: false });
   const btnPos = new THREE.Vector3(x0 + 0.004, y + 0.09, (zDiv + z1) / 2);
-  const btn = addMesh(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 24), std(0x39b54a, { emissive: 0x1d6b25, emissiveIntensity: .6, roughness: .3 }), btnPos.x, btnPos.y, btnPos.z, { rz: Math.PI / 2 });
+  const btn = addMesh(new THREE.CylinderGeometry(0.04, 0.04, 0.012, 24), std(0x39b54a, { emissive: 0x1d6b25, emissiveIntensity: .6, roughness: .3 }), btnPos.x, btnPos.y, btnPos.z, { rz: Math.PI / 2 });
   const lab = canvasTex(64, 32, (g) => { g.fillStyle = '#fff'; g.font = 'bold 18px Arial'; g.textAlign = 'center'; g.fillText('START', 32, 22); });
   addMesh(new THREE.PlaneGeometry(0.06, 0.03), new THREE.MeshBasicMaterial({ map: lab, transparent: true }), x0 + 0.003, y + 0.145, (zDiv + z1) / 2, { ry: -Math.PI / 2, cast: false });
   for (let i = 0; i < 6; i++) addMesh(new THREE.BoxGeometry(0.004, 0.014, 0.022), std(0x555b61), x0 + 0.002, y + 0.2 - Math.floor(i / 2) * 0.022 - 0.02, (zDiv + z1) / 2 + (i % 2 ? 0.016 : -0.016), { cast: false });
   const light = new THREE.PointLight(0xffe7a0, 0, 0.8, 1.5); light.position.set(cx, y + h - 0.05, (z0 + zDiv) / 2); scene.add(light);
   MW = { state: 'idle', t: 0, plate, light, dispCanvas, dispTex, btn, shell, inner, hum: null, spark: 0 };
-  panel.onPea = (p, pt) => { if (pt.distanceTo(btnPos) < 0.055) mwStart(); else sfx.tick(); return true; };
+  panel.onPea = () => { mwStart(); return true; };   // any hit on the control panel counts as START
   // door: hinged on the left (-z), handle on the right
   const doorMat = std(0x30353a, { roughness: .35 });
   MW.door = makeDoor({
-    hinge: [x0, y + h / 2 + 0.008, z0 + 0.003], dir: [0, 1], n: [-1, 0], w: zDiv - z0 - 0.006, h: h - 0.03,   // door clears a fork lying in front t: 0.018, mat: doorMat, pmat: mStatic, openAng: 1.7,
+    // the door sits a little high so it clears a fork lying in front; not springy (mStatic) so it doesn't fling things back out
+    hinge: [x0, y + h / 2 + 0.008, z0 + 0.003], dir: [0, 1], n: [-1, 0], w: zDiv - z0 - 0.006, h: h - 0.03,
+    t: 0.018, mat: doorMat, pmat: mStatic, openAng: 1.7,
     handle: { size: [0.016, h - 0.08, 0.02], fromEdge: 0.022, y: 0, mat: M.metal },
     onHit: (D, p, along, ly, P, pt) => {
       if (MW.state !== 'idle') return;
-      if (D.isOpen) { D.closeDoor(); sfx.slam(); return; }          // shoot the open door to bounce it shut
+      if (D.isOpen) { mwShut(); return; }          // shoot the open door to bounce it shut
       if (along > D.w - 0.1) { D.openDoor(); floatText('🤔', pt, 'hint'); } else D.rattle();
     },
   });
@@ -788,11 +793,21 @@ function mwDisplay(text) {
   MW.dispTex.needsUpdate = true;
 }
 function mwMetalInside() {
-  return items.find(it => !it.gone && it.metal && inBox(it.body.position, MWV.x0 + 0.005, MWV.x1 - 0.02, CT, CT + MWV.h, MWV.z0 + 0.015, MWV.zDiv));
+  return items.find(it => !it.gone && it.metal && inBox(it.body.position, MWV.x0 - 0.03, MWV.x1 - 0.02, CT - 0.02, CT + MWV.h, MWV.z0, MWV.zDiv + 0.02));
+}
+function mwShut() {
+  MW.door.closeDoor(); sfx.slam();
+  // anything metal sitting in the doorway gets tucked in rather than shoved back out
+  for (const it of items) if (!it.gone && it.metal && inBox(it.body.position, MWV.x0 - 0.12, MWV.x0 + 0.06, CT - 0.02, CT + MWV.h, MWV.z0, MWV.zDiv)) {
+    it.body.position.x = MWV.x0 + 0.08; it.body.velocity.set(0.2, 0, 0); it.body.wakeUp();
+  }
 }
 function mwStart() {
   if (MW.state !== 'idle') return;
-  if (MW.door.isOpen) { mwDisplay('DOOR'); sfx.beep(); sfx.beep(); setTimeout(() => MW.state === 'idle' && mwDisplay('READY'), 1200); return; }
+  if (MW.door.isOpen) {
+    mwDisplay('DOOR'); sfx.beep(); sfx.beep(); floatText('shut the door!', MW.light.position, 'hint');
+    setTimeout(() => MW.state === 'idle' && mwDisplay('READY'), 1200); return;
+  }
   MW.state = 'running'; MW.t = 0; MW.hum = startHum(); MW.light.intensity = 1.5; MW.spark = 0;
   floatText('ding… ⏲', MW.light.position, 'hint');
 }
@@ -866,7 +881,6 @@ function buildWindowAndGarden() {
     if (WINDOW.cracks.length < 10) {
       const c = addMesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, depthWrite: false }), ROOM + 0.045, pt.y, pt.z, { ry: -Math.PI / 2 + 0, cast: false });
       c.rotation.z = Math.random() * 6; c.renderOrder = 5; WINDOW.cracks.push(c);
-      if (WINDOW.cracks.length === 1) floatText('needs a ❄ pea!', pt, 'hint');
     }
     return true;
   };
@@ -1084,12 +1098,12 @@ const F = {
     const g = new THREE.Group();
     const pts = [[0, -.035], [.09, -.035], [.13, -.012], [.152, .035], [.142, .035], [.12, -.004], [.085, -.024], [0, -.024]].map(p => new THREE.Vector2(p[0], p[1]));
     g.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 32), std(0xf6efe0, { roughness: .25, side: THREE.DoubleSide })));
-    const shapes = [[new CANNON.Cylinder(0.09, 0.09, 0.02, 10), [0, -0.025, 0]]];
+    const shapes = [[new CANNON.Box(new CANNON.Vec3(0.085, 0.01, 0.085)), [0, -0.025, 0]]];   // flat base: few contacts, so it can skid
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * Math.PI * 2;
-      shapes.push([new CANNON.Box(new CANNON.Vec3(0.055, 0.035, 0.01)), [Math.cos(a) * 0.135, 0, Math.sin(a) * 0.135], new CANNON.Quaternion().setFromEuler(0, -a - Math.PI / 2, 0)]);
+      shapes.push([new CANNON.Box(new CANNON.Vec3(0.055, 0.03, 0.01)), [Math.cos(a) * 0.135, 0.006, Math.sin(a) * 0.135], new CANNON.Quaternion().setFromEuler(0, -a - Math.PI / 2, 0)]);
     }
-    return { g, shapes, mass: 0.5, base: 0.035, name: 'Fruit bowl', pts: 250, brk: { shard: 0xf6efe0, n: 16 } };
+    return { g, shapes, mass: 0.35, base: 0.035, slide: true, name: 'Fruit bowl', pts: 250, brk: { shard: 0xf6efe0, n: 16 } };
   },
   apple(o) {
     const r = 0.037, g = new THREE.Group();
@@ -1138,7 +1152,7 @@ const F = {
     g.add(mesh(cyl(0.058, 0.05, 0.12, 18), std(0xff7fae, { roughness: .4 }), 0, 0.0, 0));
     g.add(mesh(cyl(0.068, 0.068, 0.02, 20), M.dark, 0, 0.15, 0));
     return { g, shapes: [[new CANNON.Box(new CANNON.Vec3(0.07, 0.05, 0.07)), [0, -0.11, 0]], [new CANNON.Cylinder(0.065, 0.055, 0.2, 10), [0, 0.04, 0]]], mass: 0.45, base: 0.16, name: 'Blender',
-      pts: 350, brk: { glass: true, shard: 0xe8f4f8, n: 16, spill: 0xff7fae, spillR: 0.42, grains: 0xff7fae, grainN: 35, grainSize: 0.012, balls: true } };
+      pts: 350, brk: { glass: true, shard: 0xe8f4f8, n: 16, spill: 0xff7fae, spillR: 0.9, splash: 1.6, grains: 0xff7fae, grainN: 60, grainSize: 0.012, grainSpeed: 3.5, balls: true } };
   },
   jar(o) {
     const s = o.s || 1, r = 0.045 * s, h = 0.12 * s, g = new THREE.Group();
@@ -1307,7 +1321,7 @@ const inBox = (p, x0, x1, y0, y1, z0, z1) => p.x > x0 && p.x < x1 && p.y > y0 &&
 function spawn(d) {
   const f = F[d.t](d.o || {});
   const isMag = d.t === 'magnet';
-  const body = new CANNON.Body({ mass: isMag ? 0 : f.mass, material: mItem, linearDamping: 0.04, angularDamping: 0.5,
+  const body = new CANNON.Body({ mass: isMag ? 0 : f.mass, material: f.slide ? mSlide : mItem, linearDamping: f.slide ? 0.6 : 0.04, angularDamping: 0.5,
     allowSleep: true, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.6 });
   for (const [s, off, q] of f.shapes) body.addShape(s, off ? new CANNON.Vec3(...off) : undefined, q);
   let rot;
@@ -1318,7 +1332,7 @@ function spawn(d) {
   f.g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(f.g);
   const it = { body, g: f.g, name: f.name, pts: f.pts || 100, mass: f.mass, bonus: !!d.bonus, magnet: isMag, knocked: false, claimed: false,
-    optional: !!d.optional, brk: f.brk, flakes: f.flakes, metal: !!f.metal, gone: false };
+    optional: !!d.optional, fruit: ['apple', 'orange', 'banana'].includes(d.t), brk: f.brk, flakes: f.flakes, metal: !!f.metal, gone: false };
   body.item = it;
   body.addEventListener('collide', e => onItemCollide(it, e));
   if (it.bonus) { it.spr = new THREE.Sprite(sparkMat); it.spr.scale.setScalar(0.16); scene.add(it.spr); }
@@ -1460,6 +1474,19 @@ function peaHitsItem(p, it, pt, P) {
   const minV = p.kind === 'f' ? 1.4 : 0.7, hv = Math.hypot(ib.velocity.x, ib.velocity.z), hl = Math.hypot(v.x, v.z) || 1;
   if (hv < minV) { ib.velocity.x += v.x / hl * (minV - hv); ib.velocity.z += v.z / hl * (minV - hv); }
   ib.angularVelocity.y += rnd(-2.5, 2.5);
+  // a fruit bowl and the fruit in it move as one: hitting either shoves the whole lot
+  if (it.fruit || it.name === 'Fruit bowl') for (const bw of items) {
+    if (bw.name !== 'Fruit bowl' || bw.gone) continue;
+    const bp = bw.body.position, near = o => Math.hypot(o.x - bp.x, o.z - bp.z) < 0.17 && o.y > bp.y - 0.02 && o.y < bp.y + 0.2;
+    if (bw !== it && !near(ib.position)) continue;
+    const kick = p.kind === 'f' ? 2.4 : 1.5;
+    for (const m of items) {
+      if (m.gone || !(m === bw || (m.fruit && near(m.body.position)))) continue;
+      const mb = m.body; mb.wakeUp(); mb.updateSolveMassProperties();
+      mb.velocity.x = v.x / hl * kick; mb.velocity.z = v.z / hl * kick; mb.velocity.y = 0.7;
+    }
+    break;
+  }
   if (it.bonus && !it.claimed) claimBonus(it);
   if (!b.hitItem) { b.hitItem = true; sfx.tink(p.kind); }
 }
@@ -1485,8 +1512,13 @@ function syncAll() {
     it.g.position.copy(it.body.position); it.g.quaternion.copy(it.body.quaternion);
     if (it.spr) {
       const t = performance.now() / 300;
-      it.spr.position.set(it.body.position.x, it.body.position.y + (it.magnet ? 0.1 : 0.24) + Math.sin(t) * 0.02, it.body.position.z + (it.magnet ? 0.06 : 0));
-      it.spr.scale.setScalar(0.22 + Math.sin(t * 1.7) * 0.03);
+      if (it.magnet) {   // glow sits right on the magnet itself, so it's clear which one it is
+        it.spr.position.set(it.body.position.x, it.body.position.y, it.body.position.z + 0.04);
+        it.spr.scale.setScalar(0.13 + Math.sin(t * 1.7) * 0.02);
+      } else {
+        it.spr.position.set(it.body.position.x, it.body.position.y + 0.24 + Math.sin(t) * 0.02, it.body.position.z);
+        it.spr.scale.setScalar(0.22 + Math.sin(t * 1.7) * 0.03);
+      }
     }
     if (it.glint) {   // twinkle until it's in the microwave (or gone)
       const t = performance.now() / 1000;
@@ -1616,8 +1648,12 @@ function shatter(it) {
       addDebris(geoShard, sm, p, rnd(0.01, 0.03), new THREE.Vector3(rnd(-2, 2) + vel.x * 0.3, rnd(0.6, 2.2), rnd(-2, 2) + vel.z * 0.3), { sy: 0.35 });
   }
   if (s.spill) puddle(p.x, p.z, s.spill, s.spillR || 0.16, s.spillOp || 0.85);
+  if (s.splash) for (let i = 0; i < 14; i++) {   // satellite splats flung across the floor
+    const a = Math.random() * Math.PI * 2, d = rnd(0.4, s.splash);
+    puddle(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, s.spill, rnd(0.05, 0.17), s.spillOp || 0.85);
+  }
   if (s.grains) for (let i = 0; i < (s.grainN || 40); i++)
-    addDebris(s.balls ? geoBall : geoGrain, dmat(s.grains), p, s.grainSize || 0.008, new THREE.Vector3(rnd(-1.6, 1.6), rnd(0.2, 1.4), rnd(-1.6, 1.6)), { flat: s.flat, sy: s.flat ? 0.3 : 1 });
+    addDebris(s.balls ? geoBall : geoGrain, dmat(s.grains), p, s.grainSize || 0.008, new THREE.Vector3(rnd(-1, 1) * (s.grainSpeed || 1.6), rnd(0.2, 1.4), rnd(-1, 1) * (s.grainSpeed || 1.6)), { flat: s.flat, sy: s.flat ? 0.3 : 1 });
   if (s.dirt) {
     const mound = addMesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), std(0x4a3020, { roughness: 1 }), p.x, surfaceAt(p.x, p.z, p.y), p.z, { cast: false });
     mound.scale.set(0.13, 0.045, 0.1); mound.rotation.y = Math.random() * 6;
