@@ -69,6 +69,7 @@ body.two .pane[data-i="1"] .pea:not(.f){background:radial-gradient(circle at 34%
 .pane[data-i="1"] .tfire{background:radial-gradient(circle at 35% 30%,#fff3a0,#d9a514)}
 .pane[data-i="1"] .knob{background:radial-gradient(circle at 35% 30%,#fffbd0,#f2c230 55%,#b58a0c)}
 .pane.touchctl .tfire,.pane.touchctl .taim,.pane.touchctl .stick{display:block}
+.pane.touchctl.dragmode .stick{display:none}
 /* 2 players: each pair of thumbs on its own end — P1 stick far left / buttons by the divider, P2 mirrored */
 body.two .pane[data-i="0"] .tfire{right:22px}
 body.two .pane[data-i="0"] .taim{right:124px}
@@ -1944,7 +1945,7 @@ function makePlayer(idx) {
   pl.stickV = { x: 0, y: 0 };
   { const st = pl.hud.stick, knob = pl.hud.knob; let sid = null;
     const setKnob = e => {
-      const r = st.getBoundingClientRect(), R = r.width / 2, max = R * 0.62;
+      const r = st.getBoundingClientRect(), R = r.width / 2, max = R * 0.78;   // plenty of travel for fine control
       let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const d = Math.hypot(dx, dy);
       if (d > max) { dx *= max / d; dy *= max / d; }
       knob.style.transform = `translate(${dx}px,${dy}px)`; pl.stickV.x = dx / max; pl.stickV.y = dy / max;
@@ -2228,7 +2229,7 @@ function menu() {
     <div class="sub">Level 1 · ${level.name}</div>
     <ul>
       <li data-i="🎯">Knock <b>everything</b> off the worktops and onto the floor. Breakables are worth more.</li>
-      <li data-i="🎮">${CFG.p[0].device === 'touch' ? 'Thumb stick to aim, <b>FIRE</b> to shoot, <b>AIM</b> to zoom on and off. Gamepads and mice work too — see Controls.' : 'Mouse to aim, <b>click</b> to fire, <b>right-click</b> or <b>Z</b> to look down the sight.'}</li>
+      <li data-i="🎮">${CFG.p[0].device === 'touch' ? 'Thumb stick (or drag) to aim, <b>FIRE</b> to shoot, <b>AIM</b> to zoom on and off. Gamepads and mice work too — see Controls.' : 'Mouse to aim, <b>click</b> to fire, <b>right-click</b> or <b>Z</b> to look down the sight.'}</li>
       <li data-i="🌈">Peas drop — <b>aim above</b> targets for long shots.</li>
       <li data-i="❄️">Hit the glowing <b>❄ targets</b> for frozen peas. They hit much harder…</li>
       <li data-i="🔍">…hard enough to open things. This kitchen has <b>${Object.keys(SECRETS).length} secrets</b>.</li>
@@ -2241,7 +2242,7 @@ function menu() {
 }
 function ctlSummary(i) {
   const c = CFG.p[i], k = c.keys;
-  if (c.device === 'touch') return `🕹️ stick aims · <kbd>FIRE</kbd> · <kbd>AIM</kbd> on/off`;
+  if (c.device === 'touch') return `${c.touch === 'drag' ? '👆 drag to aim' : '🕹️ stick aims'} · <kbd>FIRE</kbd> · <kbd>AIM</kbd> on/off`;
   if (c.device === 'gamepad') return `🎮 pad ${c.pad + 1} · <kbd>${PAD_NAMES[c.pads.fire]}</kbd> fire · <kbd>${PAD_NAMES[c.pads.zoom]}</kbd> zoom`;
   const aim = c.device === 'mouse' ? '🖱️ aim' : ['u', 'l', 'd', 'r'].map(n => `<kbd>${keyName(k[n])}</kbd>`).join('') + ' aim';
   const fire = c.device === 'mouse' ? `click / <kbd>${keyName(k.fire)}</kbd>` : `<kbd>${keyName(k.fire)}</kbd>`;
@@ -2309,8 +2310,8 @@ function end(reason) {
 // =====================================================================
 const canTouch = isTouch || navigator.maxTouchPoints > 0;
 const DEFAULT_CFG = () => ({ p: [
-  { device: isTouch ? 'touch' : 'mouse', pad: 0, stick: 'any', keys: { u: 'KeyW', d: 'KeyS', l: 'KeyA', r: 'KeyD', fire: 'KeyX', zoom: 'KeyZ' }, pads: { fire: 7, zoom: 6 }, mouse: { fire: 0, zoom: 2 } },
-  { device: isTouch ? 'touch' : 'keyboard', pad: 1, stick: 'any', keys: { u: 'KeyI', d: 'KeyK', l: 'KeyJ', r: 'KeyL', fire: 'Comma', zoom: 'KeyM' }, pads: { fire: 7, zoom: 6 }, mouse: { fire: 0, zoom: 2 } },
+  { device: isTouch ? 'touch' : 'mouse', pad: 0, touch: 'stick', stick: 'any', keys: { u: 'KeyW', d: 'KeyS', l: 'KeyA', r: 'KeyD', fire: 'KeyX', zoom: 'KeyZ' }, pads: { fire: 7, zoom: 6 }, mouse: { fire: 0, zoom: 2 } },
+  { device: isTouch ? 'touch' : 'keyboard', pad: 1, touch: 'stick', stick: 'any', keys: { u: 'KeyI', d: 'KeyK', l: 'KeyJ', r: 'KeyL', fire: 'Comma', zoom: 'KeyM' }, pads: { fire: 7, zoom: 6 }, mouse: { fire: 0, zoom: 2 } },
 ] });
 let CFG = DEFAULT_CFG();
 try {   // saved settings, topped up with anything newer versions added
@@ -2332,7 +2333,10 @@ const keyName = c => !c ? '—' : KEY_NAMES[c] || c.replace(/^Key|^Digit|^Numpad
 const connectedPads = () => (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(Boolean);
 // show each player's on-screen FIRE / AIM only if they're on touch, plus a pause button for touch players
 function refreshDevices() {
-  for (const pl of players) pl.hud.pane.classList.toggle('touchctl', devOf(pl) === 'touch');
+  for (const pl of players) {
+    pl.hud.pane.classList.toggle('touchctl', devOf(pl) === 'touch');
+    pl.hud.pane.classList.toggle('dragmode', CFG.p[pl.idx].touch === 'drag');   // drag-to-aim players don't get a stick
+  }
   document.body.classList.toggle('hastouch', active().some(pl => devOf(pl) === 'touch'));
 }
 
@@ -2435,8 +2439,16 @@ function controls(dt) {
         zoom = zoom || !!pad.buttons[c.pads.zoom]?.pressed;
       }
     } else if (c.device === 'touch') {
-      const v = pl.stickV;   // squared response: gentle near the middle for fine aim, quick at the edge
-      if (v.x || v.y) look(pl, v.x * Math.abs(v.x) * 2.2 * zk * dt, v.y * Math.abs(v.y) * 2.2 * zk * dt, 1);
+      if (c.touch !== 'drag') {
+        // speed follows how far the knob is pushed, on a smooth curve (slow near the middle, no sudden jump at the rim),
+        // and eases towards the new speed rather than snapping to it
+        const v = pl.stickV, m = Math.min(1, Math.hypot(v.x, v.y)), DZ = 0.08;
+        let tx = 0, ty = 0;
+        if (m > DZ) { const k = Math.pow((m - DZ) / (1 - DZ), 1.8) / m; tx = v.x * k; ty = v.y * k; }
+        const sr = pl.stickRate || (pl.stickRate = { x: 0, y: 0 }), ease = 1 - Math.exp(-dt * 9);
+        sr.x += (tx - sr.x) * ease; sr.y += (ty - sr.y) * ease;
+        if (Math.abs(sr.x) + Math.abs(sr.y) > 1e-4) look(pl, sr.x * 1.6 * zk * dt, sr.y * 1.6 * zk * dt, 1);
+      }
     } else {   // keyboard aim works for the mouse player too
       const k = c.keys;
       const kx = (keys.has(k.r) ? 1 : 0) - (keys.has(k.l) ? 1 : 0), ky = (keys.has(k.d) ? 1 : 0) - (keys.has(k.u) ? 1 : 0);
@@ -2474,7 +2486,8 @@ function controlsMenu(back) {
   };
   const rows = (i) => {
     const c = CFG.p[i], r = (t, html) => `<tr><td>${t}</td><td>${html}</td></tr>`;
-    if (c.device === 'touch') return r('Aim', 'joystick (or drag the view)') + r('Fire', '<b>FIRE</b> button') + r('Zoom', '<b>AIM</b> button — tap on, tap off');
+    if (c.device === 'touch') return r('Aim', ['stick', 'drag'].map(m => `<button class="seg sm ${(c.touch || 'stick') === m ? 'on' : ''}" data-a="tmode" data-i="${i}" data-v="${m}">${m === 'stick' ? '🕹️ Thumb stick' : '👆 Drag screen'}</button>`).join(''))
+      + r('Fire', '<b>FIRE</b> button') + r('Zoom', '<b>AIM</b> button — tap on, tap off');
     if (c.device === 'gamepad') {
       const opts = pads.length ? pads.map(p => `<option value="${p.index}" ${p.index === c.pad ? 'selected' : ''}>Pad ${p.index + 1} · ${p.id.slice(0, 26)}</option>`).join('') : '';
       return r('Gamepad', pads.length ? `<select data-a="pad" data-i="${i}">${opts}</select>` : '<span class="warn">none connected — pair it, then press a button on it</span>')
@@ -2494,7 +2507,7 @@ function controlsMenu(back) {
     <div class="modes"><button class="ghost" data-a="reset">Reset</button><button data-a="done">Done</button></div>
     <div class="keys">Click a button, then press the new key, mouse button or pad button. <kbd>Esc</kbd> cancels.
       On a phone or tablet, a mouse that can't lock its cursor drags to aim and clicks to fire.</div>
-    <div class="keys rexy">With <b>Rexy Wheels</b> use mouse mode for 1 player and joystick mode for 2 player games.</div>`;
+    <div class="keys rexy">With <b>Rexy devices</b> use mouse mode for 1 player and joystick mode for 2 player games.</div>`;
   $('overlay').classList.remove('hide', 'docked');
 }
 function setBind(v) {
@@ -2514,6 +2527,7 @@ $('card').addEventListener('click', e => {
     if (d === 'gamepad') { const ps = connectedPads(); if (ps.length && !ps.some(p => p.index === CFG.p[i].pad)) CFG.p[i].pad = ps[Math.min(i, ps.length - 1)].index; }
   }
   else if (a === 'stick') CFG.p[i].stick = b.dataset.v;
+  else if (a === 'tmode') CFG.p[i].touch = b.dataset.v;
   else if (a === 'bind') { binding = { i, group: b.dataset.g, name: b.dataset.n }; e.stopPropagation(); }
   else if (a === 'reset') CFG = DEFAULT_CFG();
   else if (a === 'done') { binding = null; saveCfg(); refreshDevices(); if (ctlBack === 'pause') { state = 'play'; pause(); } else menu(); return; }
