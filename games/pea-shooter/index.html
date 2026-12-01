@@ -49,9 +49,20 @@ body.two .pane[data-i="1"] .pea:not(.f){background:radial-gradient(circle at 34%
 .float.big{font-size:24px;color:#c8efff}
 .float.hint{font-size:17px;color:#fff}
 @keyframes up{to{transform:translate(-50%,-160%);opacity:0}}
-#fire{display:none;position:absolute;left:24px;bottom:28px;width:92px;height:92px;border-radius:50%;pointer-events:auto;border:4px solid #fff;
-  background:radial-gradient(circle at 35% 30%,#b8f06e,#4c9c22);color:#fff;font:700 18px Fredoka,sans-serif;box-shadow:0 6px 14px rgba(0,0,0,.4)}
-body.touch #fire{display:block}
+/* on-screen controls for touch players: FIRE and AIM in each player's outer bottom corner */
+.tfire,.taim{display:none;position:absolute;border-radius:50%;pointer-events:auto;color:#fff;touch-action:none;-webkit-tap-highlight-color:transparent}
+.tfire{left:24px;bottom:28px;width:92px;height:92px;border:4px solid #fff;font:700 18px Fredoka,sans-serif;box-shadow:0 6px 14px rgba(0,0,0,.4);
+  background:radial-gradient(circle at 35% 30%,#b8f06e,#4c9c22)}
+.taim{left:130px;bottom:40px;width:68px;height:68px;border:3px solid #fff;background:rgba(30,50,20,.7);font:700 14px Fredoka,sans-serif}
+.taim.on{background:#e8a33a}
+.pane.touchctl .tfire,.pane.touchctl .taim{display:block}
+.pane[data-i="1"] .tfire{background:radial-gradient(circle at 35% 30%,#fff3a0,#d9a514)}
+body.two .pane[data-i="1"] .tfire{left:auto;right:24px}
+body.two .pane[data-i="1"] .taim{left:auto;right:130px}
+#pauseBtn{display:none;position:absolute;top:16px;right:16px;width:46px;height:46px;border-radius:12px;pointer-events:auto;border:2px solid rgba(255,255,255,.3);
+  background:rgba(28,52,20,.72);color:#fff;font:700 16px Fredoka,sans-serif;letter-spacing:-2px}
+body.hastouch #pauseBtn{display:block}
+body.hastouch.two #pauseBtn{right:auto;left:50%;top:auto;bottom:12px;transform:translateX(-50%)}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
 /* overlay */
 .scope{position:absolute;inset:0;opacity:0;transition:opacity .12s;pointer-events:none}
@@ -64,9 +75,6 @@ body.touch #fire{display:block}
 .rangeTxt{font-size:20px;letter-spacing:.04em}
 .targetTxt{font-size:15px;color:#ffe27a;margin-top:2px}
 .targetTxt .sub{color:#cfe8b8;font-size:13px}
-#aimBtn{display:none;position:absolute;left:130px;bottom:40px;width:68px;height:68px;border-radius:50%;pointer-events:auto;border:3px solid #fff;background:rgba(30,50,20,.7);color:#fff;font:700 14px Fredoka,sans-serif}
-body.touch #aimBtn{display:block}
-#aimBtn.on{background:#e8a33a}
 #overlay.docked{background:transparent;align-items:flex-end;justify-content:flex-end;pointer-events:none}
 #overlay.docked .card{pointer-events:auto;max-width:380px;padding:18px 22px;animation:dock .7s ease-out}
 #overlay.docked .card h2{font-size:28px}
@@ -94,9 +102,18 @@ body.touch #aimBtn{display:block}
 @media (max-width:640px){.pod{transform:scale(.72)}#timer{font-size:24px}#knocked{font-size:19px}.card h1{font-size:40px}#banner{font-size:26px}}
 /* phones: clock top-right so it clears the score panel; pea pod lifted clear of the FIRE / AIM buttons */
 @media (max-width:640px){#timer{left:auto;right:16px;transform:none;min-width:0}#timer.low{animation:none;color:#ffb7a3}}
-body.touch .pod{transform:scale(.6)}
-@media (max-width:520px){body.touch .pod{bottom:118px}}   /* portrait: lift the pod above FIRE / AIM */
-@media (max-height:450px){#tl{transform:scale(.75);transform-origin:0 0}#timer{font-size:22px;padding:5px 12px}#fire{width:78px;height:78px}#aimBtn{left:112px;bottom:34px;width:60px;height:60px}}
+/* touch players: pea pod smaller and out of the way of their thumbs */
+.pane.touchctl .pod{transform:scale(.6)}
+@media (max-width:520px){body:not(.two) .pane.touchctl .pod{bottom:118px}}   /* portrait: lift the pod above FIRE / AIM */
+body.two .pane.touchctl .pod{transform:scale(.45)}
+body.two .pane[data-i="0"].touchctl .pod{left:auto;right:12px;transform-origin:100% 100%}   /* 2 players on touch: pods on the inner side, buttons outside */
+body.two .pane[data-i="0"].touchctl .ptag{left:auto;right:12px}
+body.two .pane[data-i="1"].touchctl .pod{right:auto;left:12px;transform-origin:0 100%}
+body.two .pane[data-i="1"].touchctl .ptag{right:auto;left:12px}
+body.two .pane.touchctl .ptag{bottom:62px;font-size:15px}
+@media (max-height:450px){#tl{transform:scale(.75);transform-origin:0 0}#timer{font-size:22px;padding:5px 12px}
+  .tfire{width:76px;height:76px;bottom:20px;left:18px}.taim{left:104px;bottom:28px;width:58px;height:58px}
+  body.two .pane[data-i="1"] .tfire{right:18px}body.two .pane[data-i="1"] .taim{right:104px}}
 /* panes: full screen in 1 player, left/right halves in 2 players */
 .pane{position:absolute;inset:0;overflow:hidden;--s:min(84vh,84vw)}
 .pane[data-i="1"]{display:none}
@@ -161,8 +178,7 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border-radius:5px;backgrou
   <div id="tl" class="panel"><div class="lvl" id="lvlName">Level 1</div><div id="knocked">0 / 0</div><div id="score">£0</div><div id="secrets"></div></div>
   <div id="timer" class="panel">0:00</div>
   <div id="banner"></div>
-  <button id="fire">FIRE</button>
-  <button id="aimBtn">AIM</button>
+  <button id="pauseBtn" aria-label="Pause">❚❚</button>
 </div>
 <div id="flash"></div>
 <div id="overlay"><div class="card" id="card"></div></div>
@@ -1901,6 +1917,9 @@ function makePlayer(idx) {
   pl.gun.body.label = 'Player ' + (idx + 1);
   pl.gun.body.onPea = (p) => { if (p.owner !== pl) { sfx.boing(); floatText('boing!', p.body.position, 'hint'); } return true; };
   pl.hud = makeHud(idx);
+  pl.touchAds = false;
+  pl.hud.tfire.addEventListener('pointerdown', e => { e.preventDefault(); lastTouchT = performance.now(); shoot(pl); });
+  pl.hud.taim.addEventListener('pointerdown', e => { e.preventDefault(); lastTouchT = performance.now(); pl.touchAds = !pl.touchAds; pl.hud.taim.classList.toggle('on', pl.touchAds); });
   players.push(pl); return pl;
 }
 // 1 player: one turret in the middle of the island. 2 players: one at each end.
@@ -1918,12 +1937,13 @@ function setMode(two) {
     } else if (pl.gun.body.world) world.removeBody(pl.gun.body);
     pl.yaw = two ? (i ? -0.5 : 0.5) : 0; pl.pitch = 0.08;
   });
-  layout();
+  layout(); refreshDevices();
 }
 function resetPlayers() {
   for (const pl of active()) { pl.ammo = Array(level.peas).fill('n'); pl.score = 0; pl.cool = 0; renderPod(pl); }
 }
 function layout() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, twoP && canTouch ? 1.25 : 2));   // two views on a phone is heavy: render a bit softer
   renderer.setSize(innerWidth, innerHeight);
   for (const pl of players) { pl.cam.aspect = (tour && pl.idx === 0 ? innerWidth : paneW()) / innerHeight; pl.cam.updateProjectionMatrix(); }
 }
@@ -2048,13 +2068,14 @@ const POD_SVG = `<svg viewBox="0 0 380 70">
 function makeHud(idx) {
   const pane = document.createElement('div'); pane.className = 'pane'; pane.dataset.i = idx;
   pane.innerHTML = `<div class="cross"></div>
+    <button class="tfire">FIRE</button><button class="taim">AIM</button>
     <div class="pod"><div class="ammoNum"></div>${POD_SVG}<div class="peaRow"></div></div>
     <div class="ptag panel">P${idx + 1} <b>£0</b></div>
     <div class="scope"><div class="ring"></div><svg class="scopeSvg"></svg><div class="scopeInfo"><div class="rangeTxt"></div><div class="targetTxt"></div></div></div>`;
   $('hud').prepend(pane);   // panes sit underneath the shared top panels
   const q = s => pane.querySelector(s);
   return { pane, cross: q('.cross'), pod: q('.pod'), peaRow: q('.peaRow'), ammoNum: q('.ammoNum'), ptag: q('.ptag b'),
-    scope: q('.scope'), svg: q('.scopeSvg'), range: q('.rangeTxt'), target: q('.targetTxt') };
+    scope: q('.scope'), svg: q('.scopeSvg'), range: q('.rangeTxt'), target: q('.targetTxt'), tfire: q('.tfire'), taim: q('.taim') };
 }
 function renderPod(pl) {
   const h = pl.hud, a = pl.ammo; h.peaRow.innerHTML = '';
@@ -2173,18 +2194,19 @@ function menu() {
     <div class="sub">Level 1 · ${level.name}</div>
     <ul>
       <li data-i="🎯">Knock <b>everything</b> off the worktops and onto the floor. Breakables are worth more.</li>
-      <li data-i="🖱️">${isTouch ? 'Drag to aim, tap <b>FIRE</b> to shoot.' : 'Mouse to aim, <b>click</b> to fire, <b>right-click</b> or <b>Z</b> to look down the sight.'}</li>
+      <li data-i="🎮">${CFG.p[0].device === 'touch' ? 'Drag to aim, tap <b>FIRE</b> to shoot, <b>AIM</b> for the sight. Gamepads and mice work too — see Controls.' : 'Mouse to aim, <b>click</b> to fire, <b>right-click</b> or <b>Z</b> to look down the sight.'}</li>
       <li data-i="🌈">Peas drop — <b>aim above</b> targets for long shots.</li>
       <li data-i="❄️">Hit the glowing <b>❄ targets</b> for frozen peas. They hit much harder…</li>
       <li data-i="🔍">…hard enough to open things. This kitchen has <b>${Object.keys(SECRETS).length} secrets</b>.</li>
       <li data-i="⏱️"><b>${level.peas} peas</b> each and <b>${fmt(level.time)}</b> on the clock.</li>
     </ul>
-    <div class="modes"><button data-m="1">1 Player</button>${isTouch ? '' : '<button data-m="2">2 Players</button><button class="ghost" data-m="c">🎮 Controls</button>'}</div>
-    ${isTouch ? '' : `<div class="keys"><span class="p1">P1</span> ${ctlSummary(0)} &nbsp; <span class="p2">P2</span> ${ctlSummary(1)}</div>`}
+    <div class="modes"><button data-m="1">1 Player</button><button data-m="2">2 Players</button><button class="ghost" data-m="c">🎮 Controls</button></div>
+    <div class="keys"><span class="p1">P1</span> ${ctlSummary(0)} &nbsp; <span class="p2">P2</span> ${ctlSummary(1)}</div>
     <div class="credits">Developed by <b>Rexy Gaming</b> · <a href="https://www.rexygaming.com" target="_blank" rel="noopener">www.rexygaming.com</a><br>Game design by <b>Rob Portazier</b></div>`, start);
 }
 function ctlSummary(i) {
   const c = CFG.p[i], k = c.keys;
+  if (c.device === 'touch') return `👆 drag to aim · <kbd>FIRE</kbd> · <kbd>AIM</kbd>`;
   if (c.device === 'gamepad') return `🎮 pad ${c.pad + 1} · <kbd>${PAD_NAMES[c.pads.fire]}</kbd> fire · <kbd>${PAD_NAMES[c.pads.zoom]}</kbd> zoom`;
   const aim = c.device === 'mouse' ? '🖱️ aim' : ['u', 'l', 'd', 'r'].map(n => `<kbd>${keyName(k[n])}</kbd>`).join('') + ' aim';
   const fire = c.device === 'mouse' ? `click / <kbd>${keyName(k.fire)}</kbd>` : `<kbd>${keyName(k.fire)}</kbd>`;
@@ -2198,13 +2220,12 @@ function start(m) {
   if (state === 'menu') { setMode(m === '2'); resetPlayers(); updateHUD(); }
   $('overlay').classList.add('hide');
   state = 'play';
-  if (usesMouse()) lockPointer();
+  lockPointer();
 }
-function lockPointer() { if (!isTouch && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } }
 function pause() {
   if (state !== 'play') return; state = 'paused';
   showCard(`<h2>Paused</h2><div class="sub">${knockedCount} / ${requiredTotal} knocked off · ${active().map(pl => (twoP ? pl.name + ' ' : '') + pl.ammo.length + ' peas').join(' · ')}</div>
-    <div class="modes"><button data-m="r">Resume</button>${isTouch ? '' : '<button class="ghost" data-m="c">🎮 Controls</button>'}</div>`, m => m === 'c' ? controlsMenu('pause') : resume());
+    <div class="modes"><button data-m="r">Resume</button><button class="ghost" data-m="c">🎮 Controls</button></div>`, m => m === 'c' ? controlsMenu('pause') : resume());
 }
 function end(reason) {
   if (state !== 'play') return; state = 'over';
@@ -2241,16 +2262,24 @@ function end(reason) {
 }
 
 // =====================================================================
-//  CONTROLS — per-player device (mouse / keyboard / gamepad) and remappable buttons, saved in this browser
+//  CONTROLS — each player picks a device (touch / mouse / keyboard / gamepad); buttons are remappable; saved in this browser
 // =====================================================================
+const canTouch = isTouch || navigator.maxTouchPoints > 0;
 const DEFAULT_CFG = () => ({ p: [
-  { device: 'mouse', pad: 0, stick: 'any', keys: { u: 'KeyW', d: 'KeyS', l: 'KeyA', r: 'KeyD', fire: 'KeyX', zoom: 'KeyZ' }, pads: { fire: 7, zoom: 6 }, mouse: { fire: 0, zoom: 2 } },
-  { device: 'keyboard', pad: 1, stick: 'any', keys: { u: 'KeyI', d: 'KeyK', l: 'KeyJ', r: 'KeyL', fire: 'Comma', zoom: 'KeyM' }, pads: { fire: 7, zoom: 6 } },
+  { device: isTouch ? 'touch' : 'mouse', pad: 0, stick: 'any', keys: { u: 'KeyW', d: 'KeyS', l: 'KeyA', r: 'KeyD', fire: 'KeyX', zoom: 'KeyZ' }, pads: { fire: 7, zoom: 6 }, mouse: { fire: 0, zoom: 2 } },
+  { device: isTouch ? 'touch' : 'keyboard', pad: 1, stick: 'any', keys: { u: 'KeyI', d: 'KeyK', l: 'KeyJ', r: 'KeyL', fire: 'Comma', zoom: 'KeyM' }, pads: { fire: 7, zoom: 6 }, mouse: { fire: 0, zoom: 2 } },
 ] });
 let CFG = DEFAULT_CFG();
-try { const saved = JSON.parse(localStorage.getItem('peashooter.controls')); if (saved && saved.p && saved.p.length === 2) CFG = saved; } catch (e) {}
+try {   // saved settings, topped up with anything newer versions added
+  const saved = JSON.parse(localStorage.getItem('peashooter.controls'));
+  if (saved && saved.p && saved.p.length === 2) CFG.p = CFG.p.map((d, i) => ({ ...d, ...saved.p[i], keys: { ...d.keys, ...saved.p[i].keys }, pads: { ...d.pads, ...saved.p[i].pads }, mouse: { ...d.mouse, ...saved.p[i].mouse } }));
+  for (const c of CFG.p) if (c.device === 'touch' && !canTouch) c.device = 'keyboard';
+} catch (e) {}
 const saveCfg = () => { try { localStorage.setItem('peashooter.controls', JSON.stringify(CFG)); } catch (e) {} };
-const usesMouse = () => !isTouch && CFG.p[0].device === 'mouse';
+const DEVICES = () => [...(canTouch ? ['touch'] : []), 'mouse', 'keyboard', 'gamepad'];
+const DEV_LABEL = { touch: '👆 Touch', mouse: '🖱️ Mouse', keyboard: '⌨️ Keys', gamepad: '🎮 Pad' };
+const devOf = pl => CFG.p[pl.idx].device;
+const mousePlayer = () => active().find(pl => devOf(pl) === 'mouse');
 const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L-stick', 'R-stick', 'D-up', 'D-down', 'D-left', 'D-right'];
 const MOUSE_NAMES = ['Left click', 'Middle click', 'Right click', 'Back button', 'Fwd button'];
 const KEY_NAMES = { Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=',
@@ -2258,28 +2287,55 @@ const KEY_NAMES = { Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: 
   ControlRight: 'R Ctrl', AltLeft: 'L Alt', AltRight: 'R Alt', Enter: 'Enter', Tab: 'Tab', Backspace: 'Bksp' };
 const keyName = c => !c ? '—' : KEY_NAMES[c] || c.replace(/^Key|^Digit|^Numpad/, '');
 const connectedPads = () => (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(Boolean);
+// show each player's on-screen FIRE / AIM only if they're on touch, plus a pause button for touch players
+function refreshDevices() {
+  for (const pl of players) pl.hud.pane.classList.toggle('touchctl', devOf(pl) === 'touch');
+  document.body.classList.toggle('hastouch', active().some(pl => devOf(pl) === 'touch'));
+}
 
 // =====================================================================
-//  INPUT — mouse, keyboard and gamepads, per the controls settings
+//  INPUT — touch, mouse, keyboard and gamepads, per the controls settings
 // =====================================================================
 const SENS = 0.0022;
-const keys = new Set(), mouseBtns = new Set();
-let touchAds = false, touchId = null, tx = 0, ty = 0, binding = null;
+const keys = new Set(), mouseBtns = new Set(), touches = new Map();
+let binding = null, mouseLockFailed = false, mDrag = null, lastTouchT = -1e9;
 function look(pl, dx, dy, s) {
   pl.yaw -= dx * s; pl.pitch -= dy * s;
   pl.pitch = Math.max(-0.75, Math.min(0.95, pl.pitch));
 }
-document.addEventListener('mousemove', e => { if (state === 'play' && usesMouse() && document.pointerLockElement === canvas) look(players[0], e.movementX, e.movementY, SENS * camera.fov / 70); });
+function lockPointer() {
+  if (!mousePlayer() || mouseLockFailed) return;
+  if (!canvas.requestPointerLock) { mouseLockFailed = true; return; }   // e.g. iPhone/iPad: fall back to drag-to-aim
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { mouseLockFailed = true; }); } catch (e) { mouseLockFailed = true; }
+}
+// ---- mouse: locked cursor where possible; otherwise drag to aim and click (without dragging) to fire ----
+const fromTouch = () => performance.now() - lastTouchT < 800;   // ignore the fake mouse events a tap makes
+document.addEventListener('mousemove', e => {
+  if (state !== 'play') return;
+  const pl = mousePlayer(); if (!pl) return;
+  const s = SENS * pl.cam.fov / 70;
+  if (document.pointerLockElement === canvas) look(pl, e.movementX, e.movementY, s);
+  else if (mDrag && !fromTouch()) { look(pl, e.movementX, e.movementY, s * 1.5); mDrag.moved += Math.abs(e.movementX) + Math.abs(e.movementY); }
+});
 document.addEventListener('mousedown', e => {
   if (binding && binding.group === 'mouse') { e.preventDefault(); setBind(e.button); return; }
-  if (e.target !== canvas || isTouch || state !== 'play') return;
-  if (usesMouse() && document.pointerLockElement !== canvas) { lockPointer(); return; }
+  if (e.target !== canvas || state !== 'play' || fromTouch()) return;
+  const pl = mousePlayer(); if (!pl) return;
+  const c = CFG.p[pl.idx];
+  if (!mouseLockFailed && document.pointerLockElement !== canvas) { lockPointer(); return; }
   mouseBtns.add(e.button);
-  if (usesMouse() && e.button === CFG.p[0].mouse.fire) shoot(players[0]);
+  if (e.button !== c.mouse.fire) return;
+  if (document.pointerLockElement === canvas) shoot(pl);
+  else mDrag = { t: performance.now(), moved: 0 };
 }, true);
-addEventListener('mouseup', e => mouseBtns.delete(e.button));
+addEventListener('mouseup', e => {
+  mouseBtns.delete(e.button);
+  const pl = mousePlayer();
+  if (mDrag && pl && e.button === CFG.p[pl.idx].mouse.fire) { if (mDrag.moved < 8 && performance.now() - mDrag.t < 350) shoot(pl); mDrag = null; }
+});
 addEventListener('contextmenu', e => e.preventDefault());
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && usesMouse()) { mouseBtns.clear(); pause(); } });
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && mousePlayer()) { mouseBtns.clear(); pause(); } });
+// ---- keyboard ----
 document.addEventListener('keydown', e => {
   if (binding) { e.preventDefault(); if (e.code === 'Escape') { binding = null; controlsMenu(); } else if (binding.group === 'keys') setBind(e.code); return; }
   if (e.code === 'Escape') { pause(); return; }
@@ -2287,16 +2343,31 @@ document.addEventListener('keydown', e => {
   keys.add(e.code);
   if (state !== 'play' || e.repeat) return;
   let fired = false;
-  for (const pl of active()) { const c = CFG.p[pl.idx]; if (c.device !== 'gamepad' && e.code === c.keys.fire) { shoot(pl); fired = true; } }
-  if (!fired && e.code === 'Space' && CFG.p[0].device !== 'gamepad') shoot(players[0]);   // Space always fires for P1 unless it's bound to something
+  for (const pl of active()) { const c = CFG.p[pl.idx]; if ((c.device === 'keyboard' || c.device === 'mouse') && e.code === c.keys.fire) { shoot(pl); fired = true; } }
+  if (!fired && e.code === 'Space' && ['keyboard', 'mouse'].includes(CFG.p[0].device)) shoot(players[0]);   // Space also fires for P1
 });
 document.addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); mouseBtns.clear(); });
-canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { touchId = e.pointerId; tx = e.clientX; ty = e.clientY; } });
-canvas.addEventListener('pointermove', e => { if (e.pointerId === touchId && state === 'play') { look(players[0], e.clientX - tx, e.clientY - ty, 0.0045 * camera.fov / 70); tx = e.clientX; ty = e.clientY; } });
-canvas.addEventListener('pointerup', e => { if (e.pointerId === touchId) touchId = null; });
-$('fire').addEventListener('pointerdown', e => { e.preventDefault(); shoot(players[0]); });
-$('aimBtn').addEventListener('pointerdown', e => { e.preventDefault(); touchAds = !touchAds; $('aimBtn').classList.toggle('on', touchAds); });
+addEventListener('blur', () => { keys.clear(); mouseBtns.clear(); mDrag = null; });
+// ---- touch: drag on your own side of the screen to aim (several fingers at once is fine) ----
+function touchOwner(x) {
+  const tp = active().filter(pl => devOf(pl) === 'touch');
+  if (!twoP) return tp[0] || null;
+  return tp.find(pl => pl.idx === (x < innerWidth / 2 ? 0 : 1)) || null;
+}
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return;
+  lastTouchT = performance.now();
+  const pl = touchOwner(e.clientX);
+  if (pl) touches.set(e.pointerId, { pl, x: e.clientX, y: e.clientY });
+});
+canvas.addEventListener('pointermove', e => {
+  const t = touches.get(e.pointerId); if (!t) return;
+  lastTouchT = performance.now();
+  if (state === 'play') look(t.pl, e.clientX - t.x, e.clientY - t.y, 0.0045 * t.pl.cam.fov / 70);
+  t.x = e.clientX; t.y = e.clientY;
+});
+for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, e => touches.delete(e.pointerId));
+$('pauseBtn').addEventListener('pointerdown', e => { e.preventDefault(); pause(); });
 addEventListener('resize', layout);
 addEventListener('gamepadconnected', () => { if (state === 'controls') controlsMenu(); });
 addEventListener('gamepaddisconnected', () => { if (state === 'controls') controlsMenu(); });
@@ -2309,7 +2380,7 @@ function controls(dt) {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const pl of active()) {
     const c = CFG.p[pl.idx], zk = pl.cam.fov / 70;
-    let zoom = pl.forceAds || (pl.idx === 0 && touchAds);
+    let zoom = pl.forceAds || (c.device === 'touch' && pl.touchAds);
     if (c.device === 'gamepad') {
       const pad = pads[c.pad];
       if (pad) {
@@ -2320,7 +2391,7 @@ function controls(dt) {
         if (padPressed(pad, 9)) pause();
         zoom = zoom || !!pad.buttons[c.pads.zoom]?.pressed;
       }
-    } else {   // keyboard aim works for the mouse player too
+    } else if (c.device !== 'touch') {   // keyboard aim works for the mouse player too
       const k = c.keys;
       const kx = (keys.has(k.r) ? 1 : 0) - (keys.has(k.l) ? 1 : 0), ky = (keys.has(k.d) ? 1 : 0) - (keys.has(k.u) ? 1 : 0);
       pl.held = (kx || ky) ? pl.held + dt : 0;
@@ -2350,17 +2421,17 @@ function controlsMenu(back) {
   if (back) ctlBack = back;
   state = 'controls';
   const pads = connectedPads();
-  const devBtns = (i) => (i === 0 && !isTouch ? ['mouse', 'keyboard', 'gamepad'] : ['keyboard', 'gamepad']).map(d =>
-    `<button class="seg ${CFG.p[i].device === d ? 'on' : ''}" data-a="dev" data-i="${i}" data-v="${d}">${{ mouse: '🖱️ Mouse', keyboard: '⌨️ Keys', gamepad: '🎮 Pad' }[d]}</button>`).join('');
+  const devBtns = i => DEVICES().map(d => `<button class="seg ${CFG.p[i].device === d ? 'on' : ''}" data-a="dev" data-i="${i}" data-v="${d}">${DEV_LABEL[d]}</button>`).join('');
   const cell = (i, group, name, label) => {
     const on = binding && binding.i === i && binding.group === group && binding.name === name;
     return `<button class="bind ${on ? 'listen' : ''}" data-a="bind" data-i="${i}" data-g="${group}" data-n="${name}">${on ? (group === 'keys' ? 'press a key…' : group === 'mouse' ? 'click a button…' : 'press a button…') : label}</button>`;
   };
   const rows = (i) => {
     const c = CFG.p[i], r = (t, html) => `<tr><td>${t}</td><td>${html}</td></tr>`;
+    if (c.device === 'touch') return r('Aim', i ? 'drag on the right half' : 'drag (left half in 2 player)') + r('Fire', '<b>FIRE</b> button') + r('Zoom', '<b>AIM</b> button');
     if (c.device === 'gamepad') {
       const opts = pads.length ? pads.map(p => `<option value="${p.index}" ${p.index === c.pad ? 'selected' : ''}>Pad ${p.index + 1} · ${p.id.slice(0, 26)}</option>`).join('') : '';
-      return r('Gamepad', pads.length ? `<select data-a="pad" data-i="${i}">${opts}</select>` : '<span class="warn">none connected — press a button on it</span>')
+      return r('Gamepad', pads.length ? `<select data-a="pad" data-i="${i}">${opts}</select>` : '<span class="warn">none connected — pair it, then press a button on it</span>')
         + r('Aim', ['left', 'right', 'any'].map(s => `<button class="seg sm ${c.stick === s ? 'on' : ''}" data-a="stick" data-i="${i}" data-v="${s}">${{ left: 'L stick', right: 'R stick', any: 'Either' }[s]}</button>`).join(''))
         + r('Fire', cell(i, 'pads', 'fire', PAD_NAMES[c.pads.fire] || 'Btn ' + c.pads.fire))
         + r('Zoom', cell(i, 'pads', 'zoom', PAD_NAMES[c.pads.zoom] || 'Btn ' + c.pads.zoom));
@@ -2373,9 +2444,10 @@ function controlsMenu(back) {
   };
   const col = i => `<div class="ctlcol"><div class="ctlhead"><span class="p${i + 1}">P${i + 1}</span>${i ? ' <small>(2-player games)</small>' : ''}</div>
     <div class="segs">${devBtns(i)}</div><table>${rows(i)}</table></div>`;
-  $('card').innerHTML = `<h2>Controls</h2><div class="ctl">${col(0)}${isTouch ? '' : col(1)}</div>
+  $('card').innerHTML = `<h2>Controls</h2><div class="ctl">${col(0)}${col(1)}</div>
     <div class="modes"><button class="ghost" data-a="reset">Reset</button><button data-a="done">Done</button></div>
-    <div class="keys">Click a button, then press the new key, mouse button or pad button. <kbd>Esc</kbd> cancels.</div>
+    <div class="keys">Click a button, then press the new key, mouse button or pad button. <kbd>Esc</kbd> cancels.
+      On a phone or tablet, a mouse that can't lock its cursor drags to aim and clicks to fire.</div>
     <div class="keys rexy">With <b>Rexy Wheels</b> use mouse mode for 1 player and joystick mode for 2 player games.</div>`;
   $('overlay').classList.remove('hide', 'docked');
 }
@@ -2385,17 +2457,21 @@ function setBind(v) {
   c[group][name] = v;
   binding = null; saveCfg(); controlsMenu();
 }
-function resume() { $('overlay').classList.add('hide'); state = 'play'; if (usesMouse()) lockPointer(); }
+function resume() { $('overlay').classList.add('hide'); state = 'play'; lockPointer(); }
 $('card').addEventListener('click', e => {
   if (state !== 'controls') return;
   const b = e.target.closest('[data-a]'); if (!b) return;
   const i = +b.dataset.i, a = b.dataset.a;
-  if (a === 'dev') { CFG.p[i].device = b.dataset.v; if (b.dataset.v === 'gamepad') { const ps = connectedPads(); if (ps.length && !ps.some(p => p.index === CFG.p[i].pad)) CFG.p[i].pad = ps[Math.min(i, ps.length - 1)].index; } }
+  if (a === 'dev') {
+    const d = b.dataset.v; CFG.p[i].device = d;
+    if (d === 'mouse') { const o = CFG.p[1 - i]; if (o.device === 'mouse') o.device = canTouch ? 'touch' : 'keyboard'; }   // one mouse, one player
+    if (d === 'gamepad') { const ps = connectedPads(); if (ps.length && !ps.some(p => p.index === CFG.p[i].pad)) CFG.p[i].pad = ps[Math.min(i, ps.length - 1)].index; }
+  }
   else if (a === 'stick') CFG.p[i].stick = b.dataset.v;
   else if (a === 'bind') { binding = { i, group: b.dataset.g, name: b.dataset.n }; e.stopPropagation(); }
   else if (a === 'reset') CFG = DEFAULT_CFG();
-  else if (a === 'done') { binding = null; saveCfg(); if (ctlBack === 'pause') { state = 'play'; pause(); } else menu(); return; }
-  saveCfg(); controlsMenu();
+  else if (a === 'done') { binding = null; saveCfg(); refreshDevices(); if (ctlBack === 'pause') { state = 'play'; pause(); } else menu(); return; }
+  saveCfg(); refreshDevices(); controlsMenu();
 });
 $('card').addEventListener('change', e => { if (state === 'controls' && e.target.dataset.a === 'pad') { CFG.p[+e.target.dataset.i].pad = +e.target.value; saveCfg(); } });
 
@@ -2475,6 +2551,7 @@ function frame(t) {
 
 buildKitchen();
 makePlayer(0);
+refreshDevices();
 loadLevel(level);
 menu();
 requestAnimationFrame(frame);
