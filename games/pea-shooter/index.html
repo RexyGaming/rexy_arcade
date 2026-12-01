@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pea Shooter">
+<meta name="theme-color" content="#1d2a17">
 <title>Pea Shooter</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
@@ -49,20 +54,31 @@ body.two .pane[data-i="1"] .pea:not(.f){background:radial-gradient(circle at 34%
 .float.big{font-size:24px;color:#c8efff}
 .float.hint{font-size:17px;color:#fff}
 @keyframes up{to{transform:translate(-50%,-160%);opacity:0}}
-/* on-screen controls for touch players: FIRE and AIM in each player's outer bottom corner */
-.tfire,.taim{display:none;position:absolute;border-radius:50%;pointer-events:auto;color:#fff;touch-action:none;-webkit-tap-highlight-color:transparent}
-.tfire{left:24px;bottom:28px;width:92px;height:92px;border:4px solid #fff;font:700 18px Fredoka,sans-serif;box-shadow:0 6px 14px rgba(0,0,0,.4);
-  background:radial-gradient(circle at 35% 30%,#b8f06e,#4c9c22)}
-.taim{left:130px;bottom:40px;width:68px;height:68px;border:3px solid #fff;background:rgba(30,50,20,.7);font:700 14px Fredoka,sans-serif}
-.taim.on{background:#e8a33a}
-.pane.touchctl .tfire,.pane.touchctl .taim{display:block}
+/* on-screen controls for touch players, two thumbs each: joystick in the outer bottom corner, FIRE + AIM in the other */
+:root{--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
+.tfire,.taim,.stick{display:none;position:absolute;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;z-index:5}
+.tfire,.taim{border-radius:50%;color:#fff}
+.tfire{right:calc(24px + var(--sr));bottom:calc(24px + var(--sb));width:92px;height:92px;border:4px solid #fff;font:700 18px Fredoka,sans-serif;
+  box-shadow:0 6px 14px rgba(0,0,0,.4);background:radial-gradient(circle at 35% 30%,#b8f06e,#4c9c22)}
+.taim{right:calc(126px + var(--sr));bottom:calc(84px + var(--sb));width:64px;height:64px;border:3px solid #fff;background:rgba(30,50,20,.75);font:700 14px Fredoka,sans-serif}
+.taim.on{background:#e8a33a;box-shadow:0 0 0 4px rgba(232,163,58,.45)}
+.stick{left:calc(22px + var(--sl));bottom:calc(22px + var(--sb));width:132px;height:132px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.06) 0 38%,rgba(28,52,20,.45) 39%);border:3px solid rgba(255,255,255,.55);box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 35% 30%,#eaffc0,#7cc63a 55%,#3f8a1e);border:3px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.4)}
 .pane[data-i="1"] .tfire{background:radial-gradient(circle at 35% 30%,#fff3a0,#d9a514)}
-body.two .pane[data-i="1"] .tfire{left:auto;right:24px}
-body.two .pane[data-i="1"] .taim{left:auto;right:130px}
-#pauseBtn{display:none;position:absolute;top:16px;right:16px;width:46px;height:46px;border-radius:12px;pointer-events:auto;border:2px solid rgba(255,255,255,.3);
-  background:rgba(28,52,20,.72);color:#fff;font:700 16px Fredoka,sans-serif;letter-spacing:-2px}
+.pane[data-i="1"] .knob{background:radial-gradient(circle at 35% 30%,#fffbd0,#f2c230 55%,#b58a0c)}
+.pane.touchctl .tfire,.pane.touchctl .taim,.pane.touchctl .stick{display:block}
+/* 2 players: each pair of thumbs on its own end — P1 stick far left / buttons by the divider, P2 mirrored */
+body.two .pane[data-i="0"] .tfire{right:22px}
+body.two .pane[data-i="0"] .taim{right:124px}
+body.two .pane[data-i="1"] .stick{left:auto;right:calc(22px + var(--sr))}
+body.two .pane[data-i="1"] .tfire{right:auto;left:22px}
+body.two .pane[data-i="1"] .taim{right:auto;left:124px}
+#pauseBtn{display:none;position:absolute;top:calc(14px + var(--st));right:calc(14px + var(--sr));width:46px;height:46px;border-radius:12px;pointer-events:auto;border:2px solid rgba(255,255,255,.3);
+  background:rgba(28,52,20,.72);color:#fff;font:700 16px Fredoka,sans-serif;letter-spacing:-2px;z-index:6}
 body.hastouch #pauseBtn{display:block}
-body.hastouch.two #pauseBtn{right:auto;left:50%;top:auto;bottom:12px;transform:translateX(-50%)}
+#tl{left:calc(16px + var(--sl))!important}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
 /* overlay */
 .scope{position:absolute;inset:0;opacity:0;transition:opacity .12s;pointer-events:none}
@@ -75,6 +91,7 @@ body.hastouch.two #pauseBtn{right:auto;left:50%;top:auto;bottom:12px;transform:t
 .rangeTxt{font-size:20px;letter-spacing:.04em}
 .targetTxt{font-size:15px;color:#ffe27a;margin-top:2px}
 .targetTxt .sub{color:#cfe8b8;font-size:13px}
+.pane.touchctl .scopeInfo{transform:translate(-50%,calc(var(--s) * -.44))}   /* touch: readout at the top of the sight, clear of the thumbs */
 #overlay.docked{background:transparent;align-items:flex-end;justify-content:flex-end;pointer-events:none}
 #overlay.docked .card{pointer-events:auto;max-width:380px;padding:18px 22px;animation:dock .7s ease-out}
 #overlay.docked .card h2{font-size:28px}
@@ -102,18 +119,20 @@ body.hastouch.two #pauseBtn{right:auto;left:50%;top:auto;bottom:12px;transform:t
 @media (max-width:640px){.pod{transform:scale(.72)}#timer{font-size:24px}#knocked{font-size:19px}.card h1{font-size:40px}#banner{font-size:26px}}
 /* phones: clock top-right so it clears the score panel; pea pod lifted clear of the FIRE / AIM buttons */
 @media (max-width:640px){#timer{left:auto;right:16px;transform:none;min-width:0}#timer.low{animation:none;color:#ffb7a3}}
-/* touch players: pea pod smaller and out of the way of their thumbs */
-.pane.touchctl .pod{transform:scale(.6)}
-@media (max-width:520px){body:not(.two) .pane.touchctl .pod{bottom:118px}}   /* portrait: lift the pod above FIRE / AIM */
-body.two .pane.touchctl .pod{transform:scale(.45)}
-body.two .pane[data-i="0"].touchctl .pod{left:auto;right:12px;transform-origin:100% 100%}   /* 2 players on touch: pods on the inner side, buttons outside */
+/* touch players: pea pod small and up top, out of the thumbs' way */
+.pane.touchctl .pod{transform:scale(.5);transform-origin:100% 0;top:calc(70px + var(--st));bottom:auto;left:auto;right:calc(14px + var(--sr))}
+body.two .pane.touchctl .pod{transform:scale(.42)}
+body.two .pane[data-i="0"].touchctl .pod{left:auto;right:12px;transform-origin:100% 0}
+body.two .pane[data-i="1"].touchctl .pod{right:auto;left:12px;transform-origin:0 0}
+body.two .pane.touchctl .ptag{bottom:auto;top:calc(116px + var(--st));font-size:14px}
 body.two .pane[data-i="0"].touchctl .ptag{left:auto;right:12px}
-body.two .pane[data-i="1"].touchctl .pod{right:auto;left:12px;transform-origin:0 100%}
 body.two .pane[data-i="1"].touchctl .ptag{right:auto;left:12px}
-body.two .pane.touchctl .ptag{bottom:62px;font-size:15px}
+@media (max-width:640px){body.hastouch #timer{right:calc(72px + var(--sr))}}
 @media (max-height:450px){#tl{transform:scale(.75);transform-origin:0 0}#timer{font-size:22px;padding:5px 12px}
-  .tfire{width:76px;height:76px;bottom:20px;left:18px}.taim{left:104px;bottom:28px;width:58px;height:58px}
-  body.two .pane[data-i="1"] .tfire{right:18px}body.two .pane[data-i="1"] .taim{right:104px}}
+  .tfire{width:76px;height:76px}.taim{width:56px;height:56px;right:calc(108px + var(--sr));bottom:calc(70px + var(--sb))}
+  .stick{width:112px;height:112px}.knob{width:50px;height:50px;margin:-25px 0 0 -25px}
+  body.two .pane[data-i="0"] .taim{right:106px}body.two .pane[data-i="1"] .taim{left:106px}
+  .pane.touchctl .pod{top:calc(56px + var(--st))}body.two .pane.touchctl .ptag{top:calc(98px + var(--st))}}
 /* panes: full screen in 1 player, left/right halves in 2 players */
 .pane{position:absolute;inset:0;overflow:hidden;--s:min(84vh,84vw)}
 .pane[data-i="1"]{display:none}
@@ -162,6 +181,7 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border-radius:5px;backgrou
 .warn{font-size:12px;color:#b5651d}
 .card .logo{display:block;width:180px;max-width:60%;margin:-6px auto 6px;mix-blend-mode:multiply}
 .keys.rexy{margin-top:8px;color:#cc3366}
+.keys.tip{margin-top:8px;background:#eef6e2;border-radius:10px;padding:6px 10px}
 .credits{margin-top:14px;padding-top:10px;border-top:2px solid #ece3cc;font-size:13px;color:#5b6b4e;line-height:1.6}
 .credits a{color:#cc3366;font-weight:600;text-decoration:none}
 .credits a:hover{text-decoration:underline}
@@ -1919,7 +1939,21 @@ function makePlayer(idx) {
   pl.hud = makeHud(idx);
   pl.touchAds = false;
   pl.hud.tfire.addEventListener('pointerdown', e => { e.preventDefault(); lastTouchT = performance.now(); shoot(pl); });
-  pl.hud.taim.addEventListener('pointerdown', e => { e.preventDefault(); lastTouchT = performance.now(); pl.touchAds = !pl.touchAds; pl.hud.taim.classList.toggle('on', pl.touchAds); });
+  pl.hud.taim.addEventListener('pointerdown', e => { e.preventDefault(); lastTouchT = performance.now(); pl.touchAds = !pl.touchAds; pl.hud.taim.classList.toggle('on', pl.touchAds); });   // latches: tap again to unzoom
+  // joystick: thumb on the stick, aim speed follows how far it's pushed
+  pl.stickV = { x: 0, y: 0 };
+  { const st = pl.hud.stick, knob = pl.hud.knob; let sid = null;
+    const setKnob = e => {
+      const r = st.getBoundingClientRect(), R = r.width / 2, max = R * 0.62;
+      let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const d = Math.hypot(dx, dy);
+      if (d > max) { dx *= max / d; dy *= max / d; }
+      knob.style.transform = `translate(${dx}px,${dy}px)`; pl.stickV.x = dx / max; pl.stickV.y = dy / max;
+    };
+    const release = e => { if (e.pointerId !== sid) return; sid = null; pl.stickV.x = pl.stickV.y = 0; knob.style.transform = ''; };
+    st.addEventListener('pointerdown', e => { e.preventDefault(); lastTouchT = performance.now(); sid = e.pointerId; try { st.setPointerCapture(sid); } catch (err) {} setKnob(e); });
+    st.addEventListener('pointermove', e => { if (e.pointerId === sid) { lastTouchT = performance.now(); setKnob(e); } });
+    st.addEventListener('pointerup', release); st.addEventListener('pointercancel', release);
+  }
   players.push(pl); return pl;
 }
 // 1 player: one turret in the middle of the island. 2 players: one at each end.
@@ -2068,14 +2102,14 @@ const POD_SVG = `<svg viewBox="0 0 380 70">
 function makeHud(idx) {
   const pane = document.createElement('div'); pane.className = 'pane'; pane.dataset.i = idx;
   pane.innerHTML = `<div class="cross"></div>
-    <button class="tfire">FIRE</button><button class="taim">AIM</button>
+    <div class="stick"><div class="knob"></div></div><button class="tfire">FIRE</button><button class="taim">AIM</button>
     <div class="pod"><div class="ammoNum"></div>${POD_SVG}<div class="peaRow"></div></div>
     <div class="ptag panel">P${idx + 1} <b>£0</b></div>
     <div class="scope"><div class="ring"></div><svg class="scopeSvg"></svg><div class="scopeInfo"><div class="rangeTxt"></div><div class="targetTxt"></div></div></div>`;
   $('hud').prepend(pane);   // panes sit underneath the shared top panels
   const q = s => pane.querySelector(s);
   return { pane, cross: q('.cross'), pod: q('.pod'), peaRow: q('.peaRow'), ammoNum: q('.ammoNum'), ptag: q('.ptag b'),
-    scope: q('.scope'), svg: q('.scopeSvg'), range: q('.rangeTxt'), target: q('.targetTxt'), tfire: q('.tfire'), taim: q('.taim') };
+    scope: q('.scope'), svg: q('.scopeSvg'), range: q('.rangeTxt'), target: q('.targetTxt'), tfire: q('.tfire'), taim: q('.taim'), stick: q('.stick'), knob: q('.knob') };
 }
 function renderPod(pl) {
   const h = pl.hud, a = pl.ammo; h.peaRow.innerHTML = '';
@@ -2194,7 +2228,7 @@ function menu() {
     <div class="sub">Level 1 · ${level.name}</div>
     <ul>
       <li data-i="🎯">Knock <b>everything</b> off the worktops and onto the floor. Breakables are worth more.</li>
-      <li data-i="🎮">${CFG.p[0].device === 'touch' ? 'Drag to aim, tap <b>FIRE</b> to shoot, <b>AIM</b> for the sight. Gamepads and mice work too — see Controls.' : 'Mouse to aim, <b>click</b> to fire, <b>right-click</b> or <b>Z</b> to look down the sight.'}</li>
+      <li data-i="🎮">${CFG.p[0].device === 'touch' ? 'Thumb stick to aim, <b>FIRE</b> to shoot, <b>AIM</b> to zoom on and off. Gamepads and mice work too — see Controls.' : 'Mouse to aim, <b>click</b> to fire, <b>right-click</b> or <b>Z</b> to look down the sight.'}</li>
       <li data-i="🌈">Peas drop — <b>aim above</b> targets for long shots.</li>
       <li data-i="❄️">Hit the glowing <b>❄ targets</b> for frozen peas. They hit much harder…</li>
       <li data-i="🔍">…hard enough to open things. This kitchen has <b>${Object.keys(SECRETS).length} secrets</b>.</li>
@@ -2202,20 +2236,29 @@ function menu() {
     </ul>
     <div class="modes"><button data-m="1">1 Player</button><button data-m="2">2 Players</button><button class="ghost" data-m="c">🎮 Controls</button></div>
     <div class="keys"><span class="p1">P1</span> ${ctlSummary(0)} &nbsp; <span class="p2">P2</span> ${ctlSummary(1)}</div>
+    ${isIPhone && !standalone ? '<div class="keys tip">📱 For full screen on iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>, then play from the icon.</div>' : ''}
     <div class="credits">Developed by <b>Rexy Gaming</b> · <a href="https://www.rexygaming.com" target="_blank" rel="noopener">www.rexygaming.com</a><br>Game design by <b>Rob Portazier</b></div>`, start);
 }
 function ctlSummary(i) {
   const c = CFG.p[i], k = c.keys;
-  if (c.device === 'touch') return `👆 drag to aim · <kbd>FIRE</kbd> · <kbd>AIM</kbd>`;
+  if (c.device === 'touch') return `🕹️ stick aims · <kbd>FIRE</kbd> · <kbd>AIM</kbd> on/off`;
   if (c.device === 'gamepad') return `🎮 pad ${c.pad + 1} · <kbd>${PAD_NAMES[c.pads.fire]}</kbd> fire · <kbd>${PAD_NAMES[c.pads.zoom]}</kbd> zoom`;
   const aim = c.device === 'mouse' ? '🖱️ aim' : ['u', 'l', 'd', 'r'].map(n => `<kbd>${keyName(k[n])}</kbd>`).join('') + ' aim';
   const fire = c.device === 'mouse' ? `click / <kbd>${keyName(k.fire)}</kbd>` : `<kbd>${keyName(k.fire)}</kbd>`;
   const zoom = c.device === 'mouse' ? `right-click / <kbd>${keyName(k.zoom)}</kbd>` : `<kbd>${keyName(k.zoom)}</kbd>`;
   return `${aim} · ${fire} fire · ${zoom} zoom`;
 }
+// full screen where the browser allows it (Android, iPad). iPhone Safari doesn't, so iPhone players get an Add to Home Screen tip.
+const isIPhone = /iPhone|iPod/.test(navigator.userAgent), standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+function goFullscreen() {
+  if (!isTouch || standalone) return;
+  const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!f || document.fullscreenElement || document.webkitFullscreenElement) return;
+  try { const pr = f.call(el, { navigationUI: 'hide' }); if (pr && pr.then) pr.then(() => { if (twoP && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }).catch(() => {}); } catch (e) {}
+}
 function start(m) {
   if (m === 'c') { controlsMenu('menu'); return; }
-  audio();
+  audio(); goFullscreen();
   if (state === 'over') { location.reload(); return; }
   if (state === 'menu') { setMode(m === '2'); resetPlayers(); updateHUD(); }
   $('overlay').classList.add('hide');
@@ -2391,7 +2434,10 @@ function controls(dt) {
         if (padPressed(pad, 9)) pause();
         zoom = zoom || !!pad.buttons[c.pads.zoom]?.pressed;
       }
-    } else if (c.device !== 'touch') {   // keyboard aim works for the mouse player too
+    } else if (c.device === 'touch') {
+      const v = pl.stickV;   // squared response: gentle near the middle for fine aim, quick at the edge
+      if (v.x || v.y) look(pl, v.x * Math.abs(v.x) * 2.2 * zk * dt, v.y * Math.abs(v.y) * 2.2 * zk * dt, 1);
+    } else {   // keyboard aim works for the mouse player too
       const k = c.keys;
       const kx = (keys.has(k.r) ? 1 : 0) - (keys.has(k.l) ? 1 : 0), ky = (keys.has(k.d) ? 1 : 0) - (keys.has(k.u) ? 1 : 0);
       pl.held = (kx || ky) ? pl.held + dt : 0;
@@ -2428,7 +2474,7 @@ function controlsMenu(back) {
   };
   const rows = (i) => {
     const c = CFG.p[i], r = (t, html) => `<tr><td>${t}</td><td>${html}</td></tr>`;
-    if (c.device === 'touch') return r('Aim', i ? 'drag on the right half' : 'drag (left half in 2 player)') + r('Fire', '<b>FIRE</b> button') + r('Zoom', '<b>AIM</b> button');
+    if (c.device === 'touch') return r('Aim', 'joystick (or drag the view)') + r('Fire', '<b>FIRE</b> button') + r('Zoom', '<b>AIM</b> button — tap on, tap off');
     if (c.device === 'gamepad') {
       const opts = pads.length ? pads.map(p => `<option value="${p.index}" ${p.index === c.pad ? 'selected' : ''}>Pad ${p.index + 1} · ${p.id.slice(0, 26)}</option>`).join('') : '';
       return r('Gamepad', pads.length ? `<select data-a="pad" data-i="${i}">${opts}</select>` : '<span class="warn">none connected — pair it, then press a button on it</span>')
