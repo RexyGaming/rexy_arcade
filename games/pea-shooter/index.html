@@ -189,6 +189,31 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border-radius:5px;backgrou
 .credits a{color:#cc3366;font-weight:600;text-decoration:none}
 .credits a:hover{text-decoration:underline}
 </style>
+<script>
+// start-up safety net: if the game can't start (e.g. the browser has 3D graphics switched off), say why on screen instead of a blank page
+(function () {
+  var errs = [];
+  addEventListener('error', function (e) { errs.push((e.message || 'error') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); }, true);
+  addEventListener('unhandledrejection', function (e) { errs.push(String(e.reason && e.reason.message || e.reason)); });
+  function webgl() { try { var c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
+  var esc = function (x) { return String(x).replace(/</g, '&lt;'); };
+  function show(why) {
+    if (document.getElementById('bootfail')) return;
+    var gl = webgl(), d = document.createElement('div'); d.id = 'bootfail';
+    d.style.cssText = 'position:fixed;inset:0;z-index:99;background:#1d2a17;color:#fff8e6;font:16px/1.5 system-ui,sans-serif;padding:24px;overflow:auto';
+    d.innerHTML = '<h2 style="margin:0 0 8px;color:#9fe06a">Pea Shooter couldn\'t start</h2>' +
+      (gl ? '' : '<p><b>This browser isn\'t giving the page 3D graphics (WebGL).</b><br>In Chrome: open <code>chrome://settings/system</code>, turn on ' +
+        '<i>Use graphics acceleration when available</i> and restart Chrome. On a Steam Deck you can also add <code>--ignore-gpu-blocklist</code> ' +
+        'to Chrome\'s launch options. <code>chrome://gpu</code> shows whether WebGL is on.</p>') +
+      (why ? '<p>' + esc(why) + '</p>' : '') +
+      (errs.length ? '<p style="opacity:.8"><b>Details:</b><br>' + errs.slice(0, 5).map(esc).join('<br>') + '</p>' : '') +
+      '<p style="opacity:.55;font-size:13px">' + esc(navigator.userAgent) + ' · WebGL ' + (gl ? 'on' : 'off') + '</p>';
+    (document.body || document.documentElement).appendChild(d);
+  }
+  window.__peaFail = show;
+  addEventListener('load', function () { setTimeout(function () { if (!window.PS) show('The game didn\'t finish loading.'); }, 4000); });
+})();
+</script>
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -374,7 +399,9 @@ const LEVELS = [{
 // =====================================================================
 //  RENDERER / SCENE / PHYSICS
 // =====================================================================
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
+catch (e) { window.__peaFail && window.__peaFail('Could not create the 3D view: ' + (e && e.message || e)); throw e; }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
