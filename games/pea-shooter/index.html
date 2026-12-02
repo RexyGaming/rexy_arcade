@@ -78,7 +78,7 @@ body.two .pane[data-i="1"] .tfire{right:auto;left:22px}
 body.two .pane[data-i="1"] .taim{right:auto;left:124px}
 #pauseBtn{display:none;position:absolute;top:calc(14px + var(--st));right:calc(14px + var(--sr));width:46px;height:46px;border-radius:12px;pointer-events:auto;border:2px solid rgba(255,255,255,.3);
   background:rgba(28,52,20,.72);color:#fff;font:700 16px Fredoka,sans-serif;letter-spacing:-2px;z-index:6}
-body.hastouch #pauseBtn{display:block}
+#pauseBtn{display:block}
 #tl{left:calc(16px + var(--sl))!important}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
 /* overlay */
@@ -185,6 +185,12 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border-radius:5px;backgrou
 .ctlnote{background:#4f9a2a;color:#fff;border-radius:10px;padding:8px 12px;font-weight:600;margin:6px 0}
 .keys.padsSeen{text-align:left;margin:4px 0 6px}
 .keys.tip{margin-top:8px;background:#eef6e2;border-radius:10px;padding:6px 10px}
+.card.menu{background:#eaf3d6;border-color:#3f7f22}
+.menuhead{--headbg:#2b571c;background:radial-gradient(ellipse at 50% 20%,#3a6e26,var(--headbg) 70%);border-radius:18px;margin:-8px -10px 12px;padding:16px 18px 6px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.menuhead .rexy{display:block;width:250px;max-width:72%;margin:0 auto}
+.menuhead .presents{font:600 15px Fredoka,sans-serif;color:#f4eccc;letter-spacing:.32em;margin:2px 0 6px;padding-left:.32em}
+.menuhead .pslogo{display:block;width:100%;margin:0 auto;filter:drop-shadow(0 4px 3px rgba(0,0,0,.4))}
+.menuhead .turret{display:block;width:84px;margin:2px auto 0;color:#a9dc63}
 .credits{margin-top:14px;padding-top:10px;border-top:2px solid #ece3cc;font-size:13px;color:#5b6b4e;line-height:1.6}
 .credits a{color:#cc3366;font-weight:600;text-decoration:none}
 .credits a:hover{text-decoration:underline}
@@ -2006,8 +2012,34 @@ function setMode(two) {
 function resetPlayers() {
   for (const pl of active()) { pl.ammo = Array(level.peas).fill('n'); pl.score = 0; pl.cool = 0; renderPod(pl); }
 }
+// graphics quality. 0 high … 3 lowest. 'auto' starts high and steps down while playing if the frame rate drops.
+const GFX = [
+  { name: 'High', dpr: 2, shadow: 2048 },
+  { name: 'Medium', dpr: 1, shadow: 1024 },
+  { name: 'Low', dpr: 0.8, shadow: 1024 },
+  { name: 'Lowest', dpr: 0.6, shadow: 0 },
+];
+let gfxMode = localStorage.getItem('peashooter.gfx') || 'auto', gfxLvl = gfxMode === 'auto' ? 0 : +gfxMode, gfxShadow = 2048;
+const perf = { t: 0, n: 0, skip: 0 };
+function applyGfx(l) {
+  gfxLvl = Math.max(0, Math.min(GFX.length - 1, l)); const q = GFX[gfxLvl];
+  sun.castShadow = q.shadow > 0;
+  if (q.shadow && q.shadow !== gfxShadow) { gfxShadow = q.shadow; sun.shadow.mapSize.set(q.shadow, q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  layout(); perf.t = perf.n = 0; perf.skip = 30;
+}
+function setGfx(v) { gfxMode = v; localStorage.setItem('peashooter.gfx', v); applyGfx(v === 'auto' ? 0 : +v); }
+function watchPerf(rawDt) {   // called every frame while playing
+  if (gfxMode !== 'auto' || gfxLvl >= GFX.length - 1 || document.hidden) return;
+  if (perf.skip > 0) { perf.skip--; return; }   // ignore the hitch right after a change / resume
+  perf.t += Math.min(rawDt, 0.25); perf.n++;
+  if (perf.t > 2.5) {   // every couple of seconds: under ~45 fps on average → step down
+    if (perf.t / perf.n > 1 / 45) applyGfx(gfxLvl + 1);
+    perf.t = perf.n = 0;
+  }
+}
 function layout() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, twoP && canTouch ? 1.25 : 2));   // two views on a phone is heavy: render a bit softer
+  const cap = GFX[gfxLvl].dpr * (twoP && canTouch && gfxLvl === 0 ? 0.625 : 1);   // two views on a phone is heavy: render a bit softer
+  renderer.setPixelRatio(Math.min(devicePixelRatio, cap));
   renderer.setSize(innerWidth, innerHeight);
   for (const pl of players) { pl.cam.aspect = (tour && pl.idx === 0 ? innerWidth : paneW()) / innerHeight; pl.cam.updateProjectionMatrix(); }
 }
@@ -2249,12 +2281,29 @@ const sfx = {
 // =====================================================================
 function showCard(html, onGo) {
   $('card').innerHTML = html; $('overlay').classList.remove('hide');
+  $('card').classList.toggle('menu', html.includes('class="menuhead"'));   // the title screen gets its own green look
   $('card').querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); onGo(b.dataset.m); });
 }
 function menu() {
   state = 'menu';
-  showCard(`<img class="logo" src="rexy-arcade-logo.webp" alt="Rexy Arcade">
-    <h1>PEA <span>SHOOTER</span></h1>
+  showCard(`<div class="menuhead">
+    <img class="rexy" src="rexy-arcade-logo.webp" alt="Rexy Arcade">
+    <div class="presents">presents</div>
+    <img class="pslogo" src="pea-shooter-logo.webp" alt="Pea Shooter">
+    <svg class="turret" viewBox="78 14 210 110" aria-hidden="true"><g fill="var(--headbg)" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M90 116H210" /><circle cx="90" cy="116" r="4" /><circle cx="210" cy="116" r="4" />
+      <rect x="106" y="111" width="88" height="9" rx="3" /><rect x="118" y="104" width="64" height="8" rx="3" />
+      <path d="M106 82H132" /><rect x="100" y="66" width="6" height="32" rx="2.5" />
+      <rect x="125" y="76" width="11" height="12" rx="2" /><rect x="132" y="52" width="36" height="54" rx="4" />
+      <g transform="rotate(-16 150 60)">
+        <path d="M166 51.6L278 53.6V66.4L166 68.4Z" /><path d="M186 50.6V69.4M222 51.3V68.7M258 51.5V68.5" />
+        <rect x="124" y="50" width="44" height="20" rx="4" />
+        <rect x="137" y="45" width="10" height="6" rx="1.5" /><rect x="128" y="21" width="28" height="25" rx="3" />
+        <g fill="currentColor" stroke="none"><circle cx="135" cy="40" r="3" /><circle cx="142" cy="40" r="3" /><circle cx="149" cy="40" r="3" /><circle cx="138.5" cy="34" r="3" /><circle cx="145.5" cy="34" r="3" /></g>
+      </g>
+      <circle cx="146" cy="62" r="15" /><path d="M146 47V77M131 62H161" /><circle cx="146" cy="62" r="4" /><path d="M157 51.5l5 -5" />
+    </g></svg>
+    </div>
     <div class="sub">Level 1 · ${level.name}</div>
     <ul>
       <li data-i="🎯">Knock <b>everything</b> off the worktops and onto the floor. Breakables are worth more.</li>
@@ -2423,7 +2472,8 @@ document.addEventListener('keydown', e => {
   if (!fired && e.code === 'Space' && ['keyboard', 'mouse'].includes(CFG.p[0].device)) shoot(players[0]);   // Space also fires for P1
 });
 document.addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); mouseBtns.clear(); mDrag = null; });
+addEventListener('blur', () => { keys.clear(); mouseBtns.clear(); mDrag = null; pause(); });   // Steam overlay, alt-tab etc. pause the game
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 // ---- touch: drag on your own side of the screen to aim (several fingers at once is fine) ----
 function touchOwner(x) {
   const tp = active().filter(pl => devOf(pl) === 'touch');
@@ -2563,6 +2613,8 @@ function controlsMenu(back) {
     ${ctlNote ? `<div class="ctlnote">${ctlNote}</div>` : ''}
     <div class="keys padsSeen">🎮 <b>Gamepads seen:</b> ${seen}</div>
     <div class="ctl">${col(0)}${col(1)}</div>
+    <div class="keys gfxrow"><b>Graphics:</b> ${['auto', '0', '1', '2', '3'].map(v => `<button class="seg sm ${gfxMode === v ? 'on' : ''}" data-a="gfx" data-v="${v}">${v === 'auto' ? 'Auto' + (gfxMode === 'auto' && gfxLvl ? ' (now ' + GFX[gfxLvl].name + ')' : '') : GFX[+v].name}</button>`).join('')}
+      <br><small>Auto lowers the detail by itself if the game runs slowly.</small></div>
     <div class="modes"><button class="ghost" data-a="shared">🎮 One pad, two players</button><button class="ghost" data-a="reset">Reset</button><button data-a="done">Done</button></div>
     <div class="keys"><b>One pad, two players</b> (e.g. Steam Deck): P1 left stick, <kbd>LT</kbd> fire, <kbd>LB</kbd> zoom · P2 right stick, <kbd>RT</kbd> fire, <kbd>RB</kbd> zoom.
       If a trigger doesn't respond, click its button above and pull the trigger to set it.</div>
@@ -2593,6 +2645,7 @@ $('card').addEventListener('click', e => {
     binding = { i, group: b.dataset.g, name: b.dataset.n }; e.stopPropagation();
     binding.rest = {}; for (const q of connectedPads()) binding.rest[q.index] = [...q.axes];   // where each pad's axes sit at rest
   }
+  else if (a === 'gfx') setGfx(b.dataset.v);
   else if (a === 'shared') {   // one gamepad, two players: left half of the pad is P1, right half is P2
     Object.assign(CFG.p[0], { device: 'gamepad', pad: -1, stick: 'left', pads: { fire: 'LT', zoom: 'LB' } });
     Object.assign(CFG.p[1], { device: 'gamepad', pad: -1, stick: 'right', pads: { fire: 'RT', zoom: 'RB' } });
@@ -2650,7 +2703,8 @@ function renderAll() {
   renderer.setScissorTest(false);
 }
 function frame(t) {
-  const dt = Math.min((t - last) / 1000, 0.05); last = t;
+  const rawDt = (t - last) / 1000, dt = Math.min(rawDt, 0.05); last = t;
+  if (state === 'play') watchPerf(rawDt); else perf.skip = 30;
   pollPads();
   if (state === 'play') controls(dt);
   endPads();
@@ -2680,6 +2734,7 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 
+if (gfxLvl) applyGfx(gfxLvl);
 buildKitchen();
 makePlayer(0);
 refreshDevices();
