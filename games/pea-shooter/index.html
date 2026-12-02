@@ -128,7 +128,7 @@ body.two .pane[data-i="1"].touchctl .pod{right:auto;left:12px;transform-origin:0
 body.two .pane.touchctl .ptag{bottom:auto;top:calc(116px + var(--st));font-size:14px}
 body.two .pane[data-i="0"].touchctl .ptag{left:auto;right:12px}
 body.two .pane[data-i="1"].touchctl .ptag{right:auto;left:12px}
-@media (max-width:640px){body.hastouch #timer{right:calc(72px + var(--sr))}}
+@media (max-width:640px){#timer{right:calc(72px + var(--sr))}}
 @media (max-height:450px){#tl{transform:scale(.75);transform-origin:0 0}#timer{font-size:22px;padding:5px 12px}
   .tfire{width:76px;height:76px}.taim{width:56px;height:56px;right:calc(108px + var(--sr));bottom:calc(70px + var(--sb))}
   .stick{width:112px;height:112px}.knob{width:50px;height:50px;margin:-25px 0 0 -25px}
@@ -140,6 +140,8 @@ body.two .pane[data-i="1"].touchctl .ptag{right:auto;left:12px}
 body.two .pane[data-i="0"]{right:50%}
 body.two .pane[data-i="1"]{display:block;left:50%}
 body.two .pane{--s:min(84vh,42vw)}
+body.editing #hud,body.editing #overlay,body.editing #pauseBtn{display:none!important}
+.drafttag{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:30;font:600 14px Fredoka,sans-serif;background:#2b571c;color:#fff;border-radius:10px;padding:6px 14px;text-decoration:none;box-shadow:0 4px 12px rgba(0,0,0,.4)}
 body.two #hud::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:#1d2a17}
 body.two .pod{transform:scale(.62)}
 /* 2 players: P1's pod and score sit bottom-left (pod mirrored), P2's bottom-right, score stacked on the pod */
@@ -191,6 +193,10 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border-radius:5px;backgrou
 .menuhead .presents{font:600 15px Fredoka,sans-serif;color:#f4eccc;letter-spacing:.32em;margin:2px 0 6px;padding-left:.32em}
 .menuhead .pslogo{display:block;width:100%;margin:0 auto;filter:drop-shadow(0 4px 3px rgba(0,0,0,.4))}
 .menuhead .turret{display:block;width:84px;margin:2px auto 0;color:#a9dc63}
+.card.menu{overflow-x:hidden}
+@media (max-height:520px){.menuhead{padding:8px 12px 4px;margin-top:-14px}.menuhead .rexy{width:130px}.menuhead .presents{font-size:12px;margin:0 0 3px}.menuhead .pslogo{width:auto;max-width:100%;height:52px}.menuhead .turret{width:54px}}
+.lvlpick{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:2px 0 12px}
+.card .lvlpick button.lv{font-size:14px;padding:6px 12px;border-bottom-width:3px;border-radius:11px}
 .credits{margin-top:14px;padding-top:10px;border-top:2px solid #ece3cc;font-size:13px;color:#5b6b4e;line-height:1.6}
 .credits a{color:#cc3366;font-weight:600;text-decoration:none}
 .credits a:hover{text-decoration:underline}
@@ -251,7 +257,7 @@ const SH = 1.52;           // west shelf top
 const UB = 1.57;           // floor of the wall cupboards
 const LB = 0.1, LS = 0.48; // base units: floor and shelf heights
 const FRIDGE_FRONT = -2.3; // z of fridge door face
-const FLOOR_LINE = 0.42;   // an item below this is "on the floor"
+let FLOOR_LINE = 0.42;     // an item below this is "on the floor" (a level can set its own: floorLine)
 // punch = how hard a pea hits, on top of its real momentum (arcade boost)
 const PEA    = { r: 0.015, speed: 10.0, mass: 0.06, punch: 2.0 };
 const FROZEN = { r: 0.018, speed: 10.5, mass: 0.20, punch: 2.0 };
@@ -266,10 +272,12 @@ const WIN = { z0: -1.3, z1: 0.1, y0: 1.27, y1: 2.12 };
 const MWV = { x0: 2.59, x1: 2.97, z0: -1.35, z1: -0.85, zDiv: -0.97, h: 0.3 };   // microwave
 const EAST_Z0 = -1.4;     // east worktop starts here (leaves room for the freezer door)
 
-const SECRETS = {
+const KITCHEN_SECRETS = {
   cupboard: '🚪 Cupboard opened', freezer: '❄️ Freezer raided', window: '🪟 Window smashed', feeder: '🐦 Bird feeder down',
   bulb: '💡 Bulb popped', swing: '🛎️ Lampshade swing', toaster: '⚡ Toaster bath', microwave: '💥 Microwave meltdown',
 };
+let SECRETS = KITCHEN_SECRETS;   // the current room's secrets (set when the level loads)
+let BOUNDS = { x0: -3, x1: 3, z0: -3, z1: 3 };   // inside of the room's walls (debris stays inside)
 
 // =====================================================================
 //  LEVELS  (data only — positions in metres, room centre = turret)
@@ -302,7 +310,7 @@ function jars(c, depth, y, alongX, n) {
   return out;
 }
 const LEVELS = [{
-  name: 'Monday Morning', peas: 120, time: 300,
+  id: 'kitchen', name: 'Monday Morning', peas: 120, time: 300,
   items: [
     // north worktop: tin pyramid, utensils, kettle on hob, cereal, mugs
     {t:'tin',x:-2.38,z:NZ,o:{c:'beans'}},{t:'tin',x:-2.30,z:NZ,o:{c:'tomato'}},{t:'tin',x:-2.22,z:NZ,o:{c:'beans'}},
@@ -1457,37 +1465,45 @@ const money = v => '£' + Math.round(v / 10).toLocaleString('en-GB');
 const inBox = (p, x0, x1, y0, y1, z0, z1) => p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1 && p.z > z0 && p.z < z1;
 
 function spawn(d) {
-  const f = F[d.t](d.o || {});
+  if (!F[d.t]) { console.warn('Unknown item type:', d.t); return; }
+  const f = F[d.t](d.o || {}, RX);
   const isMag = d.t === 'magnet';
   const body = new CANNON.Body({ mass: isMag ? 0 : f.mass, material: f.slide ? mSlide : mItem, linearDamping: f.slide ? 0.6 : 0.04, angularDamping: 0.5,
     allowSleep: true, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.6 });
   for (const [s, off, q] of f.shapes) body.addShape(s, off ? new CANNON.Vec3(...off) : undefined, q);
   let rot;
   if (isMag) { body.position.set(d.at[0], d.at[1], FRIDGE_FRONT + 0.03); rot = 0; }
-  else { body.position.set(d.x, (d.y ?? CT) + f.base + 0.002, d.z); rot = d.rot ?? Math.atan2(-d.x, -d.z); }
+  else { body.position.set(d.x, (d.y ?? level.top ?? CT) + f.base + 0.002, d.z); rot = d.rot ?? Math.atan2(-d.x, -d.z); }
   body.quaternion.setFromEuler(0, rot, 0);
   world.addBody(body);
   f.g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(f.g);
   const it = { body, g: f.g, name: f.name, pts: f.pts || 100, mass: f.mass, bonus: !!d.bonus, magnet: isMag, knocked: false, claimed: false,
     optional: !!d.optional, fruit: ['apple', 'orange', 'banana'].includes(d.t), brk: f.brk, flakes: f.flakes, metal: !!f.metal, gone: false };
+  it.def = d; it.base = f.base;
   body.item = it;
   body.addEventListener('collide', e => onItemCollide(it, e));
   if (it.bonus) { it.spr = new THREE.Sprite(sparkMat); it.spr.scale.setScalar(0.16); scene.add(it.spr); }
   if (f.glint) { it.glint = new THREE.Sprite(glintMat); it.glint.scale.setScalar(0.12); scene.add(it.glint); }
   items.push(it);
+  return it;
+}
+function removeItem(it) {   // editor: take an item out of the room completely
+  scene.remove(it.g); if (it.spr) scene.remove(it.spr); if (it.glint) scene.remove(it.glint);
+  if (it.body.world) world.removeBody(it.body);
+  const i = items.indexOf(it); if (i >= 0) items.splice(i, 1);
 }
 
 function loadLevel(L) {
   level = L;
   L.items.forEach(spawn);
-  for (let i = 0; i < 240; i++) world.step(STEP);     // let everything settle before play
+  if (!EDIT) for (let i = 0; i < 240; i++) world.step(STEP);     // let everything settle before play (not in the editor)
   for (const it of items) if (it.body.position.y < FLOOR_LINE && !inCab(it.body.position)) console.warn('Item fell during settle:', it.name, it.body.position);
   toaster = items.find(i => i.name === 'Toaster');
   requiredTotal = items.filter(i => !i.optional).length;
   score = 0; knockedCount = 0; timeLeft = L.time; outTimer = 0; endTimer = -1; acc = 0;
   resetPlayers();
-  document.getElementById('lvlName').textContent = `Level ${LEVELS.indexOf(L) + 1} · ${L.name}`;
+  document.getElementById('lvlName').textContent = `Level ${levelNo()} · ${L.name}${L.isDraft ? ' · ✏️ draft' : ''}`;
   updateHUD(); syncAll();
 }
 
@@ -1719,9 +1735,9 @@ function updateDebris(dt) {
     d.v.y -= 9.82 * dt; p.addScaledVector(d.v, dt);
     d.m.rotation.x += d.av.x * dt; d.m.rotation.y += d.av.y * dt; d.m.rotation.z += d.av.z * dt;
     if (!d.out) {   // stay inside the room (unless it flew out of the window)
-      const lim = ROOM - 0.01;
-      if (p.x > lim) { p.x = lim; d.v.x *= -0.3; } if (p.x < -lim) { p.x = -lim; d.v.x *= -0.3; }
-      if (p.z > lim) { p.z = lim; d.v.z *= -0.3; } if (p.z < -lim) { p.z = -lim; d.v.z *= -0.3; }
+      const B = BOUNDS, e = 0.01;
+      if (p.x > B.x1 - e) { p.x = B.x1 - e; d.v.x *= -0.3; } if (p.x < B.x0 + e) { p.x = B.x0 + e; d.v.x *= -0.3; }
+      if (p.z > B.z1 - e) { p.z = B.z1 - e; d.v.z *= -0.3; } if (p.z < B.z0 + e) { p.z = B.z0 + e; d.v.z *= -0.3; }
     }
     const floor = (d.out ? 0 : surfaceAt(p.x, p.z, p.y)) + d.r;
     if (p.y <= floor && d.v.y < 0) {
@@ -1992,22 +2008,40 @@ function makePlayer(idx) {
   }
   players.push(pl); return pl;
 }
-// 1 player: one turret in the middle of the island. 2 players: one at each end.
+// where the turrets stand: the level's guns.one / guns.two spots ({x, z, y?, yaw?}); the kitchen's island spots otherwise
+const KITCHEN_GUNS = { one: [{ x: 0, z: 0, yaw: 0 }], two: [{ x: -0.45, z: 0, yaw: 0.5 }, { x: 0.45, z: 0, yaw: -0.5 }] };
+const gunSpots = two => (two ? level.guns?.two : level.guns?.one) || KITCHEN_GUNS[two ? 'two' : 'one'];
 function setMode(two) {
   twoP = two; document.body.classList.toggle('two', two);
   if (two && players.length < 2) makePlayer(1);
-  const xs = two ? [-0.45, 0.45] : [0];
+  const spots = gunSpots(two);
   players.forEach((pl, i) => {
-    const on = i < xs.length;
+    const s = spots[i], on = !!s;
     pl.gun.root.visible = on;
     if (on) {
-      pl.eye.set(xs[i], EYE_Y, 0); pl.gun.root.position.x = xs[i];
-      pl.gun.body.position.set(xs[i], CT + 0.26 * GUN_SCALE, 0); pl.gun.body.aabbNeedsUpdate = true;
+      const gy = s.y ?? level.gunY ?? CT;
+      pl.eye.set(s.x, gy + (EYE_Y - CT), s.z); pl.gun.root.position.set(s.x, gy, s.z);
+      pl.gun.body.position.set(s.x, gy + 0.26 * GUN_SCALE, s.z); pl.gun.body.aabbNeedsUpdate = true;
       if (!pl.gun.body.world) world.addBody(pl.gun.body);
+      pl.yaw = s.yaw ?? (s.x || s.z ? Math.atan2(s.x, s.z) : 0);   // no yaw given: face the middle of the room
     } else if (pl.gun.body.world) world.removeBody(pl.gun.body);
-    pl.yaw = two ? (i ? -0.5 : 0.5) : 0; pl.pitch = 0.08;
+    pl.pitch = 0.08;
   });
   layout(); refreshDevices();
+}
+// raised platforms from the level file: { x, z, w, d, h, color?, wood? } — the guns usually stand on one
+const platformObjs = [];
+function buildPlatforms(list) {
+  for (const o of platformObjs.splice(0)) { scene.remove(o.group); o.bodies.forEach(b => world.removeBody(b)); SURF.splice(SURF.indexOf(o.surf), 1); }
+  for (const P of list) {
+    const top = 0.04, mat = P.wood === false ? std(P.color ?? 0xb98a5a) : woodMat(Math.max(P.w, P.d));
+    const group = new THREE.Group(); scene.add(group);
+    addMesh(new THREE.BoxGeometry(P.w, P.h - top, P.d), std(P.base ?? P.color ?? 0x8a6a4a), P.x, (P.h - top) / 2, P.z, { parent: group });
+    addMesh(new THREE.BoxGeometry(P.w + 0.04, top, P.d + 0.04), mat, P.x, P.h - top / 2, P.z, { parent: group });
+    const bodies = [staticBody(P.w, P.h - top, P.d, P.x, (P.h - top) / 2, P.z), staticBody(P.w + 0.04, top, P.d + 0.04, P.x, P.h - top / 2, P.z)];
+    const surf = { x0: P.x - P.w / 2, x1: P.x + P.w / 2, z0: P.z - P.d / 2, z1: P.z + P.d / 2, y: P.h }; SURF.push(surf);
+    platformObjs.push({ P, group, bodies, surf });
+  }
 }
 function resetPlayers() {
   for (const pl of active()) { pl.ammo = Array(level.peas).fill('n'); pl.score = 0; pl.cool = 0; renderPod(pl); }
@@ -2101,11 +2135,14 @@ function updateScope(pl) {
 // =====================================================================
 let tour = null;
 const _tPos = new THREE.Vector3(), _tLook = new THREE.Vector3(), gunTop = new THREE.Vector3(0, CT + 0.2, 0);
+// the room can tune the lap: centre c [x,z], radius r, height h, and the final wide shot (corner + look)
+const tourCfg = () => Object.assign({ c: [0, 0], r: 1.7, h: 1.8, corner: [2.62, 2.4, 2.62], look: [-0.55, 0.15, -0.55] }, room.tour);
 function startTour() {
   const fwd = camera.getWorldDirection(new THREE.Vector3()), p1 = players[0];
-  tour = { t: 0, look: camera.position.clone().add(fwd.clone().multiplyScalar(2)), a0: 0, yaw: p1.yaw };
+  tour = { t: 0, look: camera.position.clone().add(fwd.clone().multiplyScalar(2)), a0: 0, yaw: p1.yaw, cfg: tourCfg() };
+  gunTop.set(p1.eye.x, p1.eye.y + 0.03, p1.eye.z);
   // start just above and behind the gun (the first-person eye is inside it)
-  camera.position.set(p1.eye.x + Math.sin(p1.yaw) * 0.55, 1.75, Math.cos(p1.yaw) * 0.55);
+  camera.position.set(p1.eye.x + Math.sin(p1.yaw) * 0.55, p1.eye.y + 0.66, p1.eye.z + Math.cos(p1.yaw) * 0.55);
   for (const pl of players) { pl.ads = false; pl.adsT = 0; pl.hud.scope.classList.remove('on'); }
   document.body.classList.add('touring');
   camera.fov = 70; layout();
@@ -2115,8 +2152,8 @@ function tourUpdate(dt) {
   const END = Math.PI / 4;   // the lap finishes by the south-east corner, ready for the jib up
   if (t < 3) {                                 // pull back over the shoulder of the pea shooter
     const a = tour.yaw + 2.2;   // off to the side and a little in front, so the barrel shows
-    _tPos.set(Math.sin(a) * 1.15, 1.7, Math.cos(a) * 1.15); _tLook.copy(gunTop);
-    tour.a0 = Math.atan2(_tPos.z, _tPos.x);
+    _tPos.set(gunTop.x + Math.sin(a) * 1.15, gunTop.y + 0.58, gunTop.z + Math.cos(a) * 1.15); _tLook.copy(gunTop);
+    tour.a0 = Math.atan2(_tPos.z - tour.cfg.c[1], _tPos.x - tour.cfg.c[0]);
     const rest = ((END - tour.a0) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
     tour.sweep = rest < Math.PI ? rest + Math.PI * 2 : rest;   // a bit over one lap, landing on END
     tour.lapT = 13 * tour.sweep / (Math.PI * 2);
@@ -2124,10 +2161,11 @@ function tourUpdate(dt) {
   const lapEnd = 3 + tour.lapT;
   if (t >= 3 && t < lapEnd) {                  // lap of the room travelling backwards: facing where it's just been
     const a = tour.a0 + (t - 3) / tour.lapT * tour.sweep;
-    _tPos.set(Math.cos(a) * 1.7, 1.8, Math.sin(a) * 1.7);
-    _tLook.set(Math.cos(a - 0.5) * 2.5, 0.15, Math.sin(a - 0.5) * 2.5);
+    const C = tour.cfg;
+    _tPos.set(C.c[0] + Math.cos(a) * C.r, C.h, C.c[1] + Math.sin(a) * C.r);
+    _tLook.set(C.c[0] + Math.cos(a - 0.5) * C.r * 1.47, 0.15, C.c[1] + Math.sin(a - 0.5) * C.r * 1.47);
   } else if (t >= lapEnd) {                    // jib up into the corner and tilt down: the whole kitchen in one frame
-    _tPos.set(2.62, 2.4, 2.62); _tLook.set(-0.55, 0.15, -0.55);
+    _tPos.set(...tour.cfg.corner); _tLook.set(...tour.cfg.look);
     camera.fov += (84 - camera.fov) * (1 - Math.exp(-dt * 1.2)); camera.updateProjectionMatrix();
   }
   const jib = t >= lapEnd, k = 1 - Math.exp(-dt * (t < 3 ? 2 : jib ? 0.9 : 2.6));
@@ -2304,19 +2342,21 @@ function menu() {
       <circle cx="146" cy="62" r="15" /><path d="M146 47V77M131 62H161" /><circle cx="146" cy="62" r="4" /><path d="M157 51.5l5 -5" />
     </g></svg>
     </div>
-    <div class="sub">Level 1 · ${level.name}</div>
+    ${LEVEL_LIST.length > 1 ? `<div class="lvlpick">${LEVEL_LIST.map((l, i) => `<button class="lv ${l.id === level.id ? 'on' : 'ghost'}" data-m="L:${l.id}">${i + 1} · ${l.name}</button>`).join('')}</div>`
+      : `<div class="sub">Level ${levelNo()} · ${level.name}</div>`}
     <ul>
       <li data-i="🎯">Knock <b>everything</b> off the worktops and onto the floor. Breakables are worth more.</li>
       <li data-i="🎮">${CFG.p[0].device === 'touch' ? 'Thumb stick (or drag) to aim, <b>FIRE</b> to shoot, <b>AIM</b> to zoom on and off. Gamepads and mice work too — see Controls.' : 'Mouse to aim, <b>click</b> to fire, <b>right-click</b> or <b>Z</b> to look down the sight.'}</li>
       <li data-i="🌈">Peas drop — <b>aim above</b> targets for long shots.</li>
       <li data-i="❄️">Hit the glowing <b>❄ targets</b> for frozen peas. They hit much harder…</li>
-      <li data-i="🔍">…hard enough to open things. This kitchen has <b>${Object.keys(SECRETS).length} secrets</b>.</li>
+      <li data-i="🔍">…hard enough to open things. This ${room.noun || 'room'} has <b>${Object.keys(SECRETS).length} secrets</b>.</li>
       <li data-i="⏱️"><b>${level.peas} peas</b> each and <b>${fmt(level.time)}</b> on the clock.</li>
     </ul>
     <div class="modes"><button data-m="1">1 Player</button><button data-m="2">2 Players</button><button class="ghost" data-m="c">🎮 Controls</button></div>
     <div class="keys"><span class="p1">P1</span> ${ctlSummary(0)} &nbsp; <span class="p2">P2</span> ${ctlSummary(1)}</div>
     ${isIPhone && !standalone ? '<div class="keys tip">📱 For full screen on iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>, then play from the icon.</div>' : ''}
-    <div class="credits">Developed by <b>Rexy Gaming</b> · <a href="https://www.rexygaming.com" target="_blank" rel="noopener">www.rexygaming.com</a><br>Game design by <b>Rob Portazier</b></div>`, start);
+    <div class="credits">Developed by <b>Rexy Gaming</b> · <a href="https://www.rexygaming.com" target="_blank" rel="noopener">www.rexygaming.com</a><br>Game design by <b>Rob Portazier</b></div>`,
+    m => m.startsWith('L:') ? goLevel(m.slice(2)) : start(m));
 }
 function ctlSummary(i) {
   const c = CFG.p[i], k = c.keys;
@@ -2662,7 +2702,9 @@ $('card').addEventListener('change', e => { if (state === 'controls' && e.target
 //  MAIN LOOP
 // =====================================================================
 let last = performance.now(), lastBeep = 99;
+let editHook = null;   // the level editor's per-frame update
 function tick(dt) {
+  if (editHook) editHook(dt);
   const live = state === 'play' || state === 'over';
   if (live) physics(dt);
   if (state === 'play') {
@@ -2676,10 +2718,9 @@ function tick(dt) {
   }
   syncAll(); updatePeas(live ? dt : 0);
   if (live) {
-    updateDoors(dt); updateLamps(dt); mwUpdate(dt); updateFeeder(); toasterCheck();
-    FZ.cool -= dt;
+    updateDoors(dt); room.tick?.(dt);
   }
-  updateBirds(dt); updateDebris(live ? dt : 0);
+  room.always?.(dt); updateDebris(live ? dt : 0);
 }
 // own gun hidden and own barrel shown in your own view; the other player's gun shown
 function setView(me) {
@@ -2688,7 +2729,7 @@ function setView(me) {
 function renderAll() {
   const W = innerWidth, H = innerHeight;
   if (!twoP || tour) {
-    setView(tour ? null : players[0]);
+    setView(tour || state === 'edit' ? null : players[0]);
     renderer.setViewport(0, 0, W, H); renderer.render(scene, camera);
     return;
   }
@@ -2712,7 +2753,7 @@ function frame(t) {
   shake = Math.max(0, shake - dt * 1.2);
   if (tour) tourUpdate(dt);
   for (const pl of active()) {
-    if (!tour) {
+    if (!tour && state !== 'edit') {
       pl.cam.position.copy(pl.eye);
       pl.cam.rotation.set(pl.pitch + (Math.random() - .5) * shake * 0.08, pl.yaw + (Math.random() - .5) * shake * 0.08, 0);
       const want = pl.ads && state === 'play' ? 1 : 0;
@@ -2735,11 +2776,85 @@ function frame(t) {
 }
 
 if (gfxLvl) applyGfx(gfxLvl);
-buildKitchen();
+
+// =====================================================================
+//  LEVELS & ROOMS
+//  Level 1 (the kitchen) is built in. Every other level is two files:
+//    levels/<id>.json  — the layout: name, room, peas, time, gun spots, platforms, items   (the editor writes this)
+//    rooms/<room>.js   — the room itself: walls, furniture, its own props, its own puzzles and secrets
+//  levels/index.json lists the levels the menu offers, in order. ?level=<id> opens any level directly.
+// =====================================================================
+const ROOMS = {
+  kitchen: {
+    noun: 'kitchen', secrets: KITCHEN_SECRETS,
+    build: buildKitchen,
+    tick(dt) { updateLamps(dt); mwUpdate(dt); updateFeeder(); toasterCheck(); FZ.cool -= dt; },
+    always(dt) { updateBirds(dt); },
+  },
+};
+// what a room file gets to build with (see rooms/_template.js)
+const RX = {
+  THREE, CANNON, scene, world, M, F, std, mesh, cyl, canvasTex, woodMat, tileTex, addMesh, staticBox, staticBody, syncBodyTo,
+  makeDoor, doors, SURF, CABS, mats: { mStatic, mWall, mItem, mSlide }, sun, hemi,
+  spawn, get items() { return items; }, get level() { return level; },
+  secret, award, banner, explode, addDebris, sfx, floatText, get shake() { return shake; }, set shake(v) { shake = v; },
+};
+const LEVEL_LIST = [{ id: 'kitchen', name: LEVELS[0].name }];
+const okId = id => /^[a-z0-9_][a-z0-9_-]*$/i.test(id || '');   // letters, numbers, - and _ only (a leading _ marks a template)
+try {
+  const r = await fetch('levels/index.json', { cache: 'no-cache' });
+  if (r.ok) for (const l of await r.json()) if (okId(l.id) && l.id !== 'kitchen') LEVEL_LIST.push(l);
+} catch (e) { /* no extra levels */ }
+const levelNo = () => { const i = LEVEL_LIST.findIndex(l => l.id === level.id); return i < 0 ? 'preview' : i + 1; };   // not in levels/index.json yet: a preview
+function goLevel(id) { const u = new URL(location.href); if (id === 'kitchen') u.searchParams.delete('level'); else u.searchParams.set('level', id); location.href = u.href; }
+let room = ROOMS.kitchen;
+{
+  const want = new URLSearchParams(location.search).get('level');
+  if (want && want !== 'kitchen') {
+    try {
+      if (!okId(want)) throw new Error('bad level name');
+      const res = await fetch(`levels/${want}.json`, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`levels/${want}.json not found`);
+      const L = await res.json(); L.id = want;
+      if (!okId(L.room)) throw new Error('level has no valid "room"');
+      room = ROOMS[L.room] || (await import(`./rooms/${L.room}.js`)).default;
+      level = L;
+    } catch (e) { window.__peaFail && window.__peaFail(`Couldn't load level "${want}": ${e.message}`); throw e; }
+  }
+}
+const PARAMS = new URLSearchParams(location.search), EDIT = PARAMS.has('edit');
+const DRAFT_KEY = 'peashooter.draft.' + level.id;
+if (EDIT || PARAMS.has('draft')) {
+  try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { Object.assign(level, d); level.isDraft = true; } } catch (e) {}
+}
+SECRETS = room.secrets || {};
+FLOOR_LINE = level.floorLine ?? 0.42;
+if (room.bounds) BOUNDS = room.bounds;
+Object.assign(F, room.props || {});
+if (room.sun) { sun.position.set(...room.sun.pos); sun.target.position.set(...room.sun.target); if (room.sun.intensity != null) sun.intensity = room.sun.intensity; if (room.sun.color != null) sun.color.set(room.sun.color); }
+if (room.hemi) { if (room.hemi.sky != null) hemi.color.set(room.hemi.sky); if (room.hemi.ground != null) hemi.groundColor.set(room.hemi.ground); if (room.hemi.intensity != null) hemi.intensity = room.hemi.intensity; }
+if (room.background != null) scene.background = new THREE.Color(room.background);
+room.build(RX);
+buildPlatforms(level.platforms || []);
 makePlayer(0);
 refreshDevices();
 loadLevel(level);
 menu();
+if (PARAMS.has('draft') && !EDIT) {   // playing a draft: a way back to the editor
+  const a = document.createElement('a'); a.className = 'drafttag'; a.textContent = '✏️ Playing your draft · back to the editor';
+  a.href = '?' + new URLSearchParams({ level: level.id, edit: '' }).toString().replace(/=$/, ''); document.body.appendChild(a);
+}
+if (EDIT) {
+  state = 'edit'; document.body.classList.add('editing'); $('overlay').classList.add('hide');
+  for (const pl of players) { pl.gun.root.visible = false; if (pl.gun.body.world) world.removeBody(pl.gun.body); }
+  const { default: startEditor } = await import('./editor.js?v=' + Date.now());   // always the latest editor
+  startEditor({
+    ...RX, camera, renderer, canvas, room, DRAFT_KEY, STEP, CT, FLOOR_LINE, inCab, gunSpots,
+    get level() { return level; }, get items() { return items; }, spawn, removeItem, platformObjs,
+    rebuildPlatforms: () => buildPlatforms(level.platforms || []),
+    setHook: f => { editHook = f; }, levelLabel: () => `Level ${levelNo()}`,
+  });
+}
 requestAnimationFrame(frame);
 
 // handy hooks for testing in the console
