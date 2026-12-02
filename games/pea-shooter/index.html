@@ -2243,7 +2243,7 @@ function menu() {
 function ctlSummary(i) {
   const c = CFG.p[i], k = c.keys;
   if (c.device === 'touch') return `${c.touch === 'drag' ? '👆 drag to aim' : '🕹️ stick aims'} · <kbd>FIRE</kbd> · <kbd>AIM</kbd> on/off`;
-  if (c.device === 'gamepad') return `🎮 pad ${c.pad + 1} · <kbd>${PAD_NAMES[c.pads.fire]}</kbd> fire · <kbd>${PAD_NAMES[c.pads.zoom]}</kbd> zoom`;
+  if (c.device === 'gamepad') return `🎮 pad ${c.pad + 1}${c.stick === 'left' ? ' L stick' : c.stick === 'right' ? ' R stick' : ''} · <kbd>${padName(c.pads.fire)}</kbd> fire · <kbd>${padName(c.pads.zoom)}</kbd> zoom`;
   const aim = c.device === 'mouse' ? '🖱️ aim' : ['u', 'l', 'd', 'r'].map(n => `<kbd>${keyName(k[n])}</kbd>`).join('') + ' aim';
   const fire = c.device === 'mouse' ? `click / <kbd>${keyName(k.fire)}</kbd>` : `<kbd>${keyName(k.fire)}</kbd>`;
   const zoom = c.device === 'mouse' ? `right-click / <kbd>${keyName(k.zoom)}</kbd>` : `<kbd>${keyName(k.zoom)}</kbd>`;
@@ -2421,8 +2421,21 @@ addEventListener('gamepaddisconnected', () => { if (state === 'controls') contro
 
 // held keys and gamepads are read every frame
 const deadzone = v => Math.abs(v) < 0.15 ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - 0.15) / 0.85, 1.6);
-const padPrev = {};   // last frame's buttons per pad, for presses
-const padPressed = (pad, b) => !!pad.buttons[b]?.pressed && !(padPrev[pad.index] || [])[b];
+// a pad input is a button number, or an axis pushed past half-way ('a5+', 'a2-') — Firefox on Linux (Steam Deck) can report triggers as axes
+const padVal = (pad, b) => {
+  if (typeof b === 'number') return !!pad.buttons[b]?.pressed;
+  const m = /^a(\d+)([+-])$/.exec(b || ''); if (!m) return false;
+  const v = pad.axes[+m[1]] || 0; return m[2] === '+' ? v > 0.5 : v < -0.5;
+};
+const padName = b => { if (typeof b === 'number') return PAD_NAMES[b] || 'Btn ' + b; const m = /^a(\d+)([+-])$/.exec(b || ''); return m ? `Axis ${m[1]}${m[2]}` : '—'; };
+const padPrev = {};   // `${pad}:${input}` → held last frame, so a press only counts once
+const padPressed = (pad, b) => padVal(pad, b) && !padPrev[pad.index + ':' + b];
+function endPads() {   // end of frame: remember what was held
+  for (const pad of connectedPads()) {
+    pad.buttons.forEach((x, i) => padPrev[pad.index + ':' + i] = !!x.pressed);
+    pad.axes.forEach((v, a) => { padPrev[pad.index + ':a' + a + '+'] = v > 0.5; padPrev[pad.index + ':a' + a + '-'] = v < -0.5; });
+  }
+}
 function controls(dt) {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const pl of active()) {
@@ -2436,7 +2449,7 @@ function controls(dt) {
         look(pl, deadzone(st[0]) * 2.4 * zk * dt, deadzone(st[1]) * 2.4 * zk * dt, 1);
         if (padPressed(pad, c.pads.fire)) shoot(pl);
         if (padPressed(pad, 9)) pause();
-        zoom = zoom || !!pad.buttons[c.pads.zoom]?.pressed;
+        zoom = zoom || padVal(pad, c.pads.zoom);
       }
     } else if (c.device === 'touch') {
       if (c.touch !== 'drag') {
@@ -2459,15 +2472,17 @@ function controls(dt) {
     pl.ads = zoom;
   }
 }
-// once per frame: remember pad buttons, catch a button press while remapping, Start resumes from pause
+// once per frame: catch a button / trigger while remapping, Start resumes from pause
 function pollPads() {
   for (const pad of connectedPads()) {
     if (binding && binding.group === 'pads' && pad.index === CFG.p[binding.i].pad) {
-      const b = pad.buttons.findIndex((x, i) => x.pressed && !(padPrev[pad.index] || [])[i]);
-      if (b >= 0) setBind(b);
+      const b = pad.buttons.findIndex((x, i) => x.pressed && !padPrev[pad.index + ':' + i]);
+      if (b >= 0) { setBind(b); continue; }
+      const rest = binding.rest || [];   // an axis that's moved well away from where it rested (a trigger, usually)
+      const a = pad.axes.findIndex((v, k) => Math.abs(v - (rest[k] ?? 0)) > 0.6);
+      if (a >= 0) { setBind('a' + a + (pad.axes[a] - (rest[a] ?? 0) > 0 ? '+' : '-')); continue; }
     }
     if (state === 'paused' && (padPressed(pad, 9) || padPressed(pad, 0))) resume();
-    padPrev[pad.index] = pad.buttons.map(x => x.pressed);
   }
 }
 
@@ -2492,8 +2507,8 @@ function controlsMenu(back) {
       const opts = pads.length ? pads.map(p => `<option value="${p.index}" ${p.index === c.pad ? 'selected' : ''}>Pad ${p.index + 1} · ${p.id.slice(0, 26)}</option>`).join('') : '';
       return r('Gamepad', pads.length ? `<select data-a="pad" data-i="${i}">${opts}</select>` : '<span class="warn">none connected — pair it, then press a button on it</span>')
         + r('Aim', ['left', 'right', 'any'].map(s => `<button class="seg sm ${c.stick === s ? 'on' : ''}" data-a="stick" data-i="${i}" data-v="${s}">${{ left: 'L stick', right: 'R stick', any: 'Either' }[s]}</button>`).join(''))
-        + r('Fire', cell(i, 'pads', 'fire', PAD_NAMES[c.pads.fire] || 'Btn ' + c.pads.fire))
-        + r('Zoom', cell(i, 'pads', 'zoom', PAD_NAMES[c.pads.zoom] || 'Btn ' + c.pads.zoom));
+        + r('Fire', cell(i, 'pads', 'fire', padName(c.pads.fire)))
+        + r('Zoom', cell(i, 'pads', 'zoom', padName(c.pads.zoom)));
     }
     let h = '';
     if (c.device === 'mouse') h += r('Aim', 'Mouse') + r('Fire (mouse)', cell(i, 'mouse', 'fire', MOUSE_NAMES[c.mouse.fire])) + r('Zoom (mouse)', cell(i, 'mouse', 'zoom', MOUSE_NAMES[c.mouse.zoom]));
@@ -2504,7 +2519,9 @@ function controlsMenu(back) {
   const col = i => `<div class="ctlcol"><div class="ctlhead"><span class="p${i + 1}">P${i + 1}</span>${i ? ' <small>(2-player games)</small>' : ''}</div>
     <div class="segs">${devBtns(i)}</div><table>${rows(i)}</table></div>`;
   $('card').innerHTML = `<h2>Controls</h2><div class="ctl">${col(0)}${col(1)}</div>
-    <div class="modes"><button class="ghost" data-a="reset">Reset</button><button data-a="done">Done</button></div>
+    <div class="modes"><button class="ghost" data-a="shared">🎮 One pad, two players</button><button class="ghost" data-a="reset">Reset</button><button data-a="done">Done</button></div>
+    <div class="keys"><b>One pad, two players</b> (e.g. Steam Deck): P1 left stick, <kbd>LT</kbd> fire, <kbd>LB</kbd> zoom · P2 right stick, <kbd>RT</kbd> fire, <kbd>RB</kbd> zoom.
+      If a trigger doesn't respond, click its button above and pull the trigger to set it.</div>
     <div class="keys">Click a button, then press the new key, mouse button or pad button. <kbd>Esc</kbd> cancels.
       On a phone or tablet, a mouse that can't lock its cursor drags to aim and clicks to fire.</div>
     <div class="keys rexy">With <b>Rexy devices</b> use mouse mode for 1 player and joystick mode for 2 player games.</div>`;
@@ -2528,7 +2545,15 @@ $('card').addEventListener('click', e => {
   }
   else if (a === 'stick') CFG.p[i].stick = b.dataset.v;
   else if (a === 'tmode') CFG.p[i].touch = b.dataset.v;
-  else if (a === 'bind') { binding = { i, group: b.dataset.g, name: b.dataset.n }; e.stopPropagation(); }
+  else if (a === 'bind') {
+    binding = { i, group: b.dataset.g, name: b.dataset.n }; e.stopPropagation();
+    const pad = connectedPads().find(q => q.index === CFG.p[i].pad); if (pad) binding.rest = [...pad.axes];   // where the axes sit at rest
+  }
+  else if (a === 'shared') {   // one gamepad, two players: left half of the pad is P1, right half is P2
+    const pad = (connectedPads()[0] || { index: 0 }).index;
+    Object.assign(CFG.p[0], { device: 'gamepad', pad, stick: 'left', pads: { fire: 6, zoom: 4 } });
+    Object.assign(CFG.p[1], { device: 'gamepad', pad, stick: 'right', pads: { fire: 7, zoom: 5 } });
+  }
   else if (a === 'reset') CFG = DEFAULT_CFG();
   else if (a === 'done') { binding = null; saveCfg(); refreshDevices(); if (ctlBack === 'pause') { state = 'play'; pause(); } else menu(); return; }
   saveCfg(); refreshDevices(); controlsMenu();
@@ -2583,6 +2608,7 @@ function frame(t) {
   const dt = Math.min((t - last) / 1000, 0.05); last = t;
   pollPads();
   if (state === 'play') controls(dt);
+  endPads();
   tick(dt);
   shake = Math.max(0, shake - dt * 1.2);
   if (tour) tourUpdate(dt);
