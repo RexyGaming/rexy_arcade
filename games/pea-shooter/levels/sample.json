@@ -1,6 +1,6 @@
 {
   "name": "Sample Room",
-  "room": "_template",
+  "room": "template",
   "peas": 60,
   "time": 120,
   "floorLine": 0.25,

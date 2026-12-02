@@ -1,6 +1,6 @@
 // =====================================================================
 //  TEMPLATE ROOM — the starting point for a new room. Not a real level.
-//  Open it with  index.html?level=_sample  (its layout is levels/_sample.json).
+//  Open it with  index.html?level=sample  (its layout is levels/sample.json).
 //
 //  A room file exports one object. Everything is optional except build():
 //    noun      word used on the menu ("This <noun> has 3 secrets")

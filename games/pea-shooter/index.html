@@ -2345,7 +2345,7 @@ function menu() {
     ${LEVEL_LIST.length > 1 ? `<div class="lvlpick">${LEVEL_LIST.map((l, i) => `<button class="lv ${l.id === level.id ? 'on' : 'ghost'}" data-m="L:${l.id}">${i + 1} · ${l.name}</button>`).join('')}</div>`
       : `<div class="sub">Level ${levelNo()} · ${level.name}</div>`}
     <ul>
-      <li data-i="🎯">Knock <b>everything</b> off the worktops and onto the floor. Breakables are worth more.</li>
+      <li data-i="🎯">Knock <b>everything</b> ${room.goal || 'off the worktops'} and onto the floor. Breakables are worth more.</li>
       <li data-i="🎮">${CFG.p[0].device === 'touch' ? 'Thumb stick (or drag) to aim, <b>FIRE</b> to shoot, <b>AIM</b> to zoom on and off. Gamepads and mice work too — see Controls.' : 'Mouse to aim, <b>click</b> to fire, <b>right-click</b> or <b>Z</b> to look down the sight.'}</li>
       <li data-i="🌈">Peas drop — <b>aim above</b> targets for long shots.</li>
       <li data-i="❄️">Hit the glowing <b>❄ targets</b> for frozen peas. They hit much harder…</li>
@@ -2792,15 +2792,18 @@ const ROOMS = {
     always(dt) { updateBirds(dt); },
   },
 };
-// what a room file gets to build with (see rooms/_template.js)
+// what a room file gets to build with (see rooms/template.js)
 const RX = {
   THREE, CANNON, scene, world, M, F, std, mesh, cyl, canvasTex, woodMat, tileTex, addMesh, staticBox, staticBody, syncBodyTo,
   makeDoor, doors, SURF, CABS, mats: { mStatic, mWall, mItem, mSlide }, sun, hemi,
   spawn, get items() { return items; }, get level() { return level; },
   secret, award, banner, explode, addDebris, sfx, floatText, get shake() { return shake; }, set shake(v) { shake = v; },
+  // effects + helpers rooms can use for their own puzzles
+  dmat, geoShard, geoBall, geoGrain, puff, spark, flash, puddle, shatter, knock, rnd, surfaceAt, inBox, PEA, FROZEN, players,
+  get actor() { return actor; }, set actor(v) { actor = v; }, get state() { return state; },
 };
 const LEVEL_LIST = [{ id: 'kitchen', name: LEVELS[0].name }];
-const okId = id => /^[a-z0-9_][a-z0-9_-]*$/i.test(id || '');   // letters, numbers, - and _ only (a leading _ marks a template)
+const okId = id => /^[a-z0-9_][a-z0-9_-]*$/i.test(id || '');   // letters, numbers, - and _ only (no leading _ in real files: GitHub Pages hides those)
 try {
   const r = await fetch('levels/index.json', { cache: 'no-cache' });
   if (r.ok) for (const l of await r.json()) if (okId(l.id) && l.id !== 'kitchen') LEVEL_LIST.push(l);
