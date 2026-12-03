@@ -136,3 +136,48 @@ never in the editor's test play, `?level=draft`). New levels come from
 `editor/` and are added with `tools/add_level.py` — see the README. The old
 one-page builds under `games/rexy-racer-aco/` and `games/rexy-logo/` are kept
 for reference only.
+
+## 4 · The Rexy Arcade menu and controls template
+
+Every Rexy Arcade game uses one shared menu and controls template, **Rexy Players** (`lib/players/`, see its
+`README.md`). The aim is any controller, against any controller, on as many devices and platforms as possible: Rexy
+Wheels, gamepads, the Steam Deck, keyboard, mouse and touch, in simple split-screen games on one device.
+
+Every game gets the same:
+- title card and 1 Player / 2 Players / 🎮 Controls flow;
+- per-player choice of device;
+- fully remappable movement and actions, with Flip / Swap / Sensitivity for movement;
+- One pad, two players preset;
+- split screen;
+- pause on Esc / Start / alt-tab;
+- gamepad menu navigation.
+
+Two kinds of game:
+- **Racing games** (`mode: 'move'`), like Rexy Racer:
+  - direct control: every input moves the target up, down, left and right relative to the screen;
+  - no throttle or steering; the skill is navigating the course;
+  - mouse and Rexy Wheels move it one screen pixel per raw count.
+- **Aiming games** (`mode: 'aim'`), like Pea Shooter: the same inputs turn a view.
+
+**How the template reaches every game:**
+- Each game keeps a copy of `rexy-players.js` and `rexy-arcade-logo.webp` beside its `index.html`, so it also works
+  standalone and offline. The copy is never edited by hand.
+- When the template improves (bump `KIT_VERSION`), run `node tools/update-players-kit.mjs`. It updates every game in
+  `games/` that uses the template, plus the work folders listed in `lib/players/kit-users.txt`.
+- Use `--check` to only list games that are out of date.
+
+`lib/players/demo-racer.html` (racing) and `lib/players/demo.html` (aiming) are working examples.
+`lib/players/NEW-GAME-PROMPT.md` is the prompt for starting a new game.
+
+**Where each game stands:**
+
+| Game | On the template | Players |
+|---|---|---|
+| Pea Shooter | yes, `mode: 'aim'` | 1 or 2, split screen |
+| Rexy Racer (`games/racer/`) | yes, `mode: 'move'` | 1 or 2, split screen; P1 red stripes, P2 blue |
+| `games/rexy-racer-aco/`, `games/rexy-logo/` | no — old one-page builds, reference only | 1 |
+
+Rexy Racer in 2 players: both cars race the same level at once, side by side, and they are solid — you can bump
+the other one out of the way. A crash puts that player back at the start, as in 1 player. Both times are offered
+to the leaderboard at the end. Two Rexy Wheels sets on one PC is the one thing a browser cannot do: it gives
+every mouse to one pointer, so the second player needs a pad, the keys or the touch screen.
