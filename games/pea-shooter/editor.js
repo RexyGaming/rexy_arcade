@@ -28,6 +28,9 @@ export default function startEditor(E) {
   #ed .pal input{width:100%;box-sizing:border-box;font:13px Fredoka,sans-serif;padding:5px 8px;border:2px solid #c9bfa2;border-radius:8px;margin-bottom:6px}
   #ed .pal .t{display:block;width:100%;text-align:left;margin:2px 0;padding:5px 9px;border-bottom-width:2px}
   #ed .pal .t.room{background:#d8ecc4}
+  #ed .pal .t.mx{background:#ffe0b8}
+  #ed .havoc{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin:0 0 6px;padding:5px 8px;border-radius:8px;background:#ffe0b8;cursor:pointer}
+  #ed .pal .havoc input{width:auto;margin:0}
   #ed .pal .t.on{background:#4f9a2a;color:#fff}
   #ed .grp{font-size:11px;text-transform:uppercase;letter-spacing:.08em;opacity:.6;margin:8px 0 2px}
   #ed .row{display:flex;align-items:center;gap:6px;margin:4px 0}
@@ -55,7 +58,7 @@ export default function startEditor(E) {
       <button data-a="copy">📋 Copy</button>
       <button data-a="reset">↺ Back to file</button>
       <button data-a="exit">✕ Exit</button></div>
-    <div class="side left pal"><h3>Add an item</h3><input id="edFind" placeholder="search…"><div id="edPal"></div>
+    <div class="side left pal"><h3>Add an item</h3><label class="havoc"><input type="checkbox" id="edHavoc"> 🧸 Havoc mode</label><input id="edFind" placeholder="search…"><div id="edPal"></div>
       <div class="note" style="margin-top:8px">Click one, then click where it goes. Green = this room's own props.</div></div>
     <div class="side right" id="edInsp"></div>
     <div class="help">Drag empty space or right-drag to orbit · <kbd>Shift</kbd>+drag to pan · wheel to zoom · <kbd>W A S D</kbd> move view ·
@@ -82,6 +85,7 @@ export default function startEditor(E) {
     if (d.at) o.at = d.at.map(r3);
     if (d.o && Object.keys(d.o).length) o.o = d.o;
     if (d.bonus) o.bonus = true; if (d.optional) o.optional = true;
+    if (d.fixed != null) o.fixed = d.fixed;   // havoc pieces: fixed in place or loose
     return o;
   };
   function exportLevel() {
@@ -239,9 +243,11 @@ export default function startEditor(E) {
       I.innerHTML = `<h3>${sel.it.name} <span class="note">(${d.t})</span></h3>
         ${d.at ? num('Across', d.at[0], 'at0') + num('Height', d.at[1], 'at1')
           : num('x', r3(d.x), 'x') + num('z', r3(d.z), 'z') + num('Sits at y', r3(d.y ?? L.top ?? E.CT), 'y') + num('Turn (°)', Math.round((d.rot ?? Math.atan2(-d.x, -d.z)) / DEG), 'rotDeg', 1)}
-        <div class="row"><label>Frozen peas</label><input type="checkbox" data-k="bonus" ${d.bonus ? 'checked' : ''}></div>
+        ${sel.it.course ? `<div class="row"><label>Fixed in place</label><input type="checkbox" data-k="fixed" ${sel.it.fixed ? 'checked' : ''}></div>
+        <div class="note">Ticked: part of the course, solid, peas bounce off. Unticked: a loose toy that peas knock about. Havoc pieces are never targets.</div>`
+        : `<div class="row"><label>Frozen peas</label><input type="checkbox" data-k="bonus" ${d.bonus ? 'checked' : ''}></div>
         <div class="row"><label>Optional</label><input type="checkbox" data-k="optional" ${d.optional ? 'checked' : ''}></div>
-        <div class="note">Optional = a valuable that scores but isn't needed to clear the level.</div>
+        <div class="note">Optional = a valuable that scores but isn't needed to clear the level.</div>`}
         <h3 style="margin-top:10px">Options</h3>
         <textarea id="edOpts">${JSON.stringify(d.o || {}, null, 1)}</textarea>
         <div class="btns"><button data-a="applyOpts">Apply options</button></div>
@@ -275,6 +281,7 @@ export default function startEditor(E) {
       const d = sel.it.def;
       if (k === 'at0') d.at[0] = v; else if (k === 'at1') d.at[1] = v;
       else if (k === 'rotDeg') d.rot = v * DEG;
+      else if (k === 'fixed') { d.fixed = v === sel.it.fixedDefault ? undefined : v; respawnSel(); changed(); return; }
       else if (k === 'bonus' || k === 'optional') { d[k] = v || undefined; if (k === 'bonus') { respawnSel(); return; } }
       else d[k] = v;
       placeBody(sel.it);
@@ -334,10 +341,21 @@ export default function startEditor(E) {
   function palette() {
     const q = $('edFind').value.trim().toLowerCase();
     const list = allTypes.filter(t => !q || t.includes(q));
-    const rp = list.filter(t => roomProps.includes(t)), rest = list.filter(t => !roomProps.includes(t));
-    $('edPal').innerHTML = (rp.length ? `<div class="grp">This room</div>` + rp.map(t => `<button class="t room ${placing === t ? 'on' : ''}" data-t="${t}">${t}</button>`).join('') : '')
-      + `<div class="grp">All props</div>` + rest.map(t => `<button class="t ${placing === t ? 'on' : ''}" data-t="${t}">${t}</button>`).join('');
+    const isMx = t => t.startsWith('mx-') && !roomProps.includes(t);   // havoc mode: the toy motocross park pieces (moto-props.js)
+    const rp = list.filter(t => roomProps.includes(t)), mx = havoc ? list.filter(isMx) : [], rest = list.filter(t => !roomProps.includes(t) && !isMx(t));
+    const btn = (t, cls = '') => `<button class="t ${cls} ${placing === t ? 'on' : ''}" data-t="${t}">${t}</button>`;
+    $('edPal').innerHTML = (rp.length ? `<div class="grp">This room</div>` + rp.map(t => btn(t, 'room')).join('') : '')
+      + (mx.length ? `<div class="grp">Havoc: toy motocross park</div>` + mx.map(t => btn(t, 'mx')).join('') : '')
+      + `<div class="grp">All props</div>` + rest.map(t => btn(t)).join('');
   }
+  // Havoc mode shows the toy motocross park pieces. It's on by itself when the level already has some.
+  let havoc = L.items.some(d => d.t.startsWith('mx-'));
+  try { if (localStorage.getItem('peashooter.havoc') === '1') havoc = true; } catch (e) {}
+  $('edHavoc').checked = havoc;
+  $('edHavoc').addEventListener('change', e => {
+    havoc = e.target.checked; try { localStorage.setItem('peashooter.havoc', havoc ? '1' : '0'); } catch (err) {}
+    palette(); if (havoc) say('🧸 Havoc mode: the kids have built a toy motocross park. Track pieces snap together end to end.', 4500);
+  });
   palette();
   $('edFind').addEventListener('input', palette);
   $('edPal').addEventListener('click', e => {
@@ -345,6 +363,35 @@ export default function startEditor(E) {
     placing = placing === t ? null : t; document.body.classList.toggle('placing', !!placing); palette();
     if (placing) say(`Click in the room to place: ${t}  (Esc to stop)`, 3000);
   });
+  // ---------------------------------------------------------------- toy track: snap ends together
+  // A track piece lists its ends as [x, y, z, outX, outZ] in its own space. While one is placed or dragged, it's
+  // magnetic: if a free end of other track is about one of its ends' reach from where it is (in any direction, give
+  // or take 5 cm), it swings round and joins on, carrying straight on. Hold Ctrl (the 5 cm grid) to stop it joining.
+  const SNAP = 0.05;
+  function worldEnds(it) {
+    const d = it.def, rot = d.rot ?? Math.atan2(-d.x, -d.z), c = Math.cos(rot), s = Math.sin(rot), y = d.y ?? L.top ?? E.CT;
+    return (it.ends || []).map(e => ({ x: d.x + e[0] * c + e[2] * s, y: y + e[1], z: d.z - e[0] * s + e[2] * c, dx: e[3] * c + e[4] * s, dz: -e[3] * s + e[4] * c, e }));
+  }
+  function snapTrack(it) {
+    if (!it.ends?.length) return false;
+    const others = E.items.filter(o => o !== it && o.ends?.length), mine = worldEnds(it);
+    const near = (p, q, tol) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < tol;
+    let best = null;
+    for (const o of others) for (const b of worldEnds(o)) {
+      if (others.some(p => p !== o && worldEnds(p).some(q => near(q, b, 0.006)))) continue;   // that end is already joined
+      for (const a of mine) {
+        const reach = Math.hypot(a.e[0], a.e[2]), d = it.def;
+        const dist = Math.abs(Math.hypot(b.x - d.x, b.z - d.z) - reach) + Math.abs(a.y - b.y) * 0.5;
+        if (dist < SNAP && (!best || dist < best.dist)) best = { dist, a, b };
+      }
+    }
+    if (!best) return false;
+    const [ex, ey, ez, dx, dz] = best.a.e, d = it.def;
+    const rot = Math.atan2(-best.b.dx, -best.b.dz) - Math.atan2(dx, dz), c = Math.cos(rot), s = Math.sin(rot);
+    d.rot = Math.atan2(Math.sin(rot), Math.cos(rot));
+    d.x = r3(best.b.x - (ex * c + ez * s)); d.z = r3(best.b.z - (-ex * s + ez * c)); d.y = r3(best.b.y - ey);
+    return true;
+  }
   function placeNew(pt) {
     const like = L.items.find(d => d.t === placing);   // copy the options of one already in the level, if any
     const d = { t: placing, x: r3(pt.x), z: r3(pt.z), y: r3(pt.y) };
@@ -353,6 +400,7 @@ export default function startEditor(E) {
     L.items.push(d);
     const it = spawnDef(d);
     if (!it) { L.items.pop(); return; }
+    if (snapTrack(it)) say('🔗 Joined on to the track', 1500);
     placeBody(it); tagPickables(); select({ kind: 'item', it }); changed();
   }
 
@@ -388,6 +436,7 @@ export default function startEditor(E) {
         const pt = surfaceHit(e, m.it.g, e.altKey); if (!pt) return;
         const g = e.ctrlKey ? 0.05 : 0;
         const d = m.it.def; d.x = r3(g ? Math.round(pt.x / g) * g : pt.x); d.z = r3(g ? Math.round(pt.z / g) * g : pt.z); d.y = r3(pt.y);
+        drag.snapped = !e.ctrlKey && snapTrack(m.it);   // toy track joins on to the end of other track
         placeBody(m.it);
       } else if (m.kind === 'gun') {
         const pt = surfaceHit(e, m.g, false); if (!pt) return;

@@ -54,38 +54,15 @@ body.two .pane[data-i="1"] .pea:not(.f){background:radial-gradient(circle at 34%
 .float.big{font-size:24px;color:#c8efff}
 .float.hint{font-size:17px;color:#fff}
 @keyframes up{to{transform:translate(-50%,-160%);opacity:0}}
-/* on-screen controls for touch players, two thumbs each: joystick in the outer bottom corner, FIRE + AIM in the other */
-:root{--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
-.tfire,.taim,.stick{display:none;position:absolute;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;z-index:5}
-.tfire,.taim{border-radius:50%;color:#fff}
-.tfire{right:calc(24px + var(--sr));bottom:calc(24px + var(--sb));width:92px;height:92px;border:4px solid #fff;font:700 18px Fredoka,sans-serif;
-  box-shadow:0 6px 14px rgba(0,0,0,.4);background:radial-gradient(circle at 35% 30%,#b8f06e,#4c9c22)}
-.taim{right:calc(126px + var(--sr));bottom:calc(84px + var(--sb));width:64px;height:64px;border:3px solid #fff;background:rgba(30,50,20,.75);font:700 14px Fredoka,sans-serif}
-.taim.on{background:#e8a33a;box-shadow:0 0 0 4px rgba(232,163,58,.45)}
-.stick{left:calc(22px + var(--sl));bottom:calc(22px + var(--sb));width:132px;height:132px;border-radius:50%;
-  background:radial-gradient(circle,rgba(255,255,255,.06) 0 38%,rgba(28,52,20,.45) 39%);border:3px solid rgba(255,255,255,.55);box-shadow:0 4px 12px rgba(0,0,0,.3)}
-.knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle at 35% 30%,#eaffc0,#7cc63a 55%,#3f8a1e);border:3px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.4)}
-.pane[data-i="1"] .tfire{background:radial-gradient(circle at 35% 30%,#fff3a0,#d9a514)}
-.pane[data-i="1"] .knob{background:radial-gradient(circle at 35% 30%,#fffbd0,#f2c230 55%,#b58a0c)}
-.pane.touchctl .tfire,.pane.touchctl .taim,.pane.touchctl .stick{display:block}
-.pane.touchctl.dragmode .stick{display:none}
-/* 2 players: each pair of thumbs on its own end — P1 stick far left / buttons by the divider, P2 mirrored */
-body.two .pane[data-i="0"] .tfire{right:22px}
-body.two .pane[data-i="0"] .taim{right:124px}
-body.two .pane[data-i="1"] .stick{left:auto;right:calc(22px + var(--sr))}
-body.two .pane[data-i="1"] .tfire{right:auto;left:22px}
-body.two .pane[data-i="1"] .taim{right:auto;left:124px}
-#pauseBtn{display:none;position:absolute;top:calc(14px + var(--st));right:calc(14px + var(--sr));width:46px;height:46px;border-radius:12px;pointer-events:auto;border:2px solid rgba(255,255,255,.3);
-  background:rgba(28,52,20,.72);color:#fff;font:700 16px Fredoka,sans-serif;letter-spacing:-2px;z-index:6}
-#pauseBtn{display:block}
+/* menus, touch controls, split-screen panes and pausing come from the Rexy Arcade template (rexy-players.js).
+   Everything below is Pea Shooter's own: its HUD, scope, pea pod, results card and title-card art. */
+#hud{z-index:11}   /* the top panels sit above each player's pane (and its scope) */
 #tl{left:calc(16px + var(--sl))!important}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
-/* overlay */
+/* scope */
 .scope{position:absolute;inset:0;opacity:0;transition:opacity .12s;pointer-events:none}
 .scope.on{opacity:1}
-.scope .ring{position:absolute;left:50%;top:50%;width:var(--s);height:var(--s);transform:translate(-50%,-50%);border-radius:50%;
-  box-shadow:0 0 0 200vmax rgba(8,14,6,.86),inset 0 0 50px 10px rgba(0,0,0,.55);border:4px solid #1c2717}
+.scope .ring{display:none}   /* the old dark scope tube: gone, the whole screen stays visible (the ring sight is drawn in .scopeSvg) */
 .scopeSvg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
 .scopeSvg text{font:600 12px Fredoka,sans-serif;fill:#e9ffd0;paint-order:stroke;stroke:rgba(0,0,0,.6);stroke-width:3px}
 .scopeInfo{position:absolute;left:50%;top:50%;transform:translate(-50%,calc(var(--s) * .27));text-align:center;font-weight:600;color:#e9ffd0;text-shadow:0 1px 3px #000;white-space:nowrap}
@@ -93,23 +70,10 @@ body.two .pane[data-i="1"] .taim{right:auto;left:124px}
 .targetTxt{font-size:15px;color:#ffe27a;margin-top:2px}
 .targetTxt .sub{color:#cfe8b8;font-size:13px}
 .pane.touchctl .scopeInfo{transform:translate(-50%,calc(var(--s) * -.44))}   /* touch: readout at the top of the sight, clear of the thumbs */
-#overlay.docked{background:transparent;align-items:flex-end;justify-content:flex-end;pointer-events:none}
-#overlay.docked .card{pointer-events:auto;max-width:380px;padding:18px 22px;animation:dock .7s ease-out}
-#overlay.docked .card h2{font-size:28px}
+/* results card: slides in and docks in the corner while the camera tours the room */
+#overlay.docked #card{animation:dock .7s ease-out}
+#overlay.docked #card h2{font-size:28px}
 @keyframes dock{from{transform:translateX(120%)}to{transform:none}}
-#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(18,30,12,.55);padding:16px}
-#overlay.hide{display:none}
-.card{background:#fff8e6;color:#24401a;border-radius:24px;padding:26px 30px;max-width:480px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.45);border:4px solid #4f9a2a;max-height:calc(100vh - 32px);overflow:auto}
-.card h1{margin:0;font-size:52px;line-height:1;color:#3f8a1e;letter-spacing:.02em}
-.card h1 span{color:#2a5d14}
-.card h2{margin:0 0 6px;font-size:34px;color:#3f8a1e}
-.card .sub{margin:8px 0 14px;font-size:15px;opacity:.75;text-transform:uppercase;letter-spacing:.08em}
-.card ul{list-style:none;padding:0;margin:0 0 18px;text-align:left;font-size:16px;line-height:1.45}
-.card li{padding-left:30px;position:relative;margin:4px 0}
-.card li b{color:#2a5d14}
-.card li::before{content:attr(data-i);position:absolute;left:0;top:0}
-.card button{font:700 22px Fredoka,sans-serif;color:#fff;background:#4f9a2a;border:0;border-bottom:5px solid #2f6a17;border-radius:16px;padding:12px 34px;cursor:pointer}
-.card button:hover{background:#5bb032}
 .stars{font-size:46px;letter-spacing:6px;margin:6px 0 4px;color:#d8cfb8}
 .stars .on{color:#f5b70a;text-shadow:0 2px 0 #b07f00}
 .stat{font-size:18px;margin:4px 0}
@@ -117,8 +81,9 @@ body.two .pane[data-i="1"] .taim{right:auto;left:124px}
 .secrets{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0 4px}
 .secrets span{font-size:13px;padding:4px 9px;border-radius:99px;background:#e9e2cc;color:#9a917a}
 .secrets span.on{background:#4f9a2a;color:#fff}
-@media (max-width:640px){.pod{transform:scale(.72)}#timer{font-size:24px}#knocked{font-size:19px}.card h1{font-size:40px}#banner{font-size:26px}}
-/* phones: clock top-right so it clears the score panel; pea pod lifted clear of the FIRE / AIM buttons */
+.winner{font-size:26px;font-weight:700;color:#3f8a1e;margin-top:6px}
+@media (max-width:640px){.pod{transform:scale(.72)}#timer{font-size:24px}#knocked{font-size:19px}#banner{font-size:26px}}
+/* phones: clock top-right so it clears the score panel */
 @media (max-width:640px){#timer{left:auto;right:16px;transform:none;min-width:0}#timer.low{animation:none;color:#ffb7a3}}
 /* touch players: pea pod small and up top, out of the thumbs' way */
 .pane.touchctl .pod{transform:scale(.5);transform-origin:100% 0;top:calc(70px + var(--st));bottom:auto;left:auto;right:calc(14px + var(--sr))}
@@ -130,19 +95,15 @@ body.two .pane[data-i="0"].touchctl .ptag{left:auto;right:12px}
 body.two .pane[data-i="1"].touchctl .ptag{right:auto;left:12px}
 @media (max-width:640px){#timer{right:calc(72px + var(--sr))}}
 @media (max-height:450px){#tl{transform:scale(.75);transform-origin:0 0}#timer{font-size:22px;padding:5px 12px}
-  .tfire{width:76px;height:76px}.taim{width:56px;height:56px;right:calc(108px + var(--sr));bottom:calc(70px + var(--sb))}
-  .stick{width:112px;height:112px}.knob{width:50px;height:50px;margin:-25px 0 0 -25px}
-  body.two .pane[data-i="0"] .taim{right:106px}body.two .pane[data-i="1"] .taim{left:106px}
   .pane.touchctl .pod{top:calc(56px + var(--st))}body.two .pane.touchctl .ptag{top:calc(98px + var(--st))}}
-/* panes: full screen in 1 player, left/right halves in 2 players */
-.pane{position:absolute;inset:0;overflow:hidden;--s:min(84vh,84vw)}
-.pane[data-i="1"]{display:none}
-body.two .pane[data-i="0"]{right:50%}
-body.two .pane[data-i="1"]{display:block;left:50%}
+/* each player's pane (made by the template; Pea Shooter adds class "pane" and puts its HUD inside) */
+.pane{--s:min(84vh,84vw)}
 body.two .pane{--s:min(84vh,42vw)}
-body.editing #hud,body.editing #overlay,body.editing #pauseBtn{display:none!important}
+body.editing #hud,body.editing #overlay,body.editing #rxp-hud{display:none!important}
+/* a ride add-on (?ride=…) has its own HUD: hide Pea Shooter's, keep the template's touch stick and buttons, and anything with class "ride" */
+body.riding #hud{display:none}
+body.riding .pane>:not(.rxp-stick):not(.rxp-tb):not(.ride){display:none}
 .drafttag{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:30;font:600 14px Fredoka,sans-serif;background:#2b571c;color:#fff;border-radius:10px;padding:6px 14px;text-decoration:none;box-shadow:0 4px 12px rgba(0,0,0,.4)}
-body.two #hud::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:#1d2a17}
 body.two .pod{transform:scale(.62)}
 /* 2 players: P1's pod and score sit bottom-left (pod mirrored), P2's bottom-right, score stacked on the pod */
 body.two .pane[data-i="0"] .pod{right:auto;left:16px;transform-origin:0 100%}
@@ -154,52 +115,17 @@ body.two .pane[data-i="0"] .ptag{border-color:#7cc63a;left:16px}
 body.two .pane[data-i="1"] .ptag{border-color:#f2c230;right:16px}
 .ptag b{color:#ffe27a}
 body.two #score{display:none}
+/* the end-of-round camera tour uses the whole screen */
 body.touring .cross,body.touring .scope{display:none}
-body.touring #hud::after{display:none}
+body.touring #rxp-hud::after{display:none}
 body.touring .pane[data-i="1"]{display:none}
 body.touring .pane[data-i="0"]{right:0}
-.modes{display:flex;gap:12px;justify-content:center;margin-bottom:12px}
-.keys{font-size:13px;line-height:1.7;opacity:.85}
-kbd{display:inline-block;min-width:20px;padding:0 5px;border-radius:5px;background:#e9e2cc;border-bottom:2px solid #c9bfa2;font:600 12px Fredoka,sans-serif;margin:0 1px}
-.p1,.p2{font-weight:700;padding:1px 7px;border-radius:7px;color:#fff}
-.p1{background:#4f9a2a}.p2{background:#d9a514}
-.winner{font-size:26px;font-weight:700;color:#3f8a1e;margin-top:6px}
-.ghost{background:#e9e2cc!important;color:#2a5d14!important;border-bottom-color:#c9bfa2!important}
-.ctl{display:flex;gap:18px;text-align:left;margin:8px 0 14px;flex-wrap:wrap}
-.ctlcol{flex:1;min-width:200px}
-.ctlhead{font-weight:700;margin-bottom:6px}
-.ctlhead small{font-weight:500;opacity:.6}
-.segs{display:flex;gap:4px;margin-bottom:8px}
-.card .seg{font:600 13px Fredoka,sans-serif;padding:6px 9px;border-radius:10px;border:0;border-bottom:3px solid #c9bfa2;background:#e9e2cc;color:#2a5d14}
-.card .seg.on{background:#4f9a2a;color:#fff;border-bottom-color:#2f6a17}
-.card .seg.sm{padding:4px 7px;font-size:12px}
-.ctl table{width:100%;border-collapse:collapse;font-size:14px}
-.ctl td{padding:3px 0}
-.ctl td:last-child{text-align:right}
-.card .bind{font:600 13px Fredoka,sans-serif;min-width:92px;padding:5px 10px;border-radius:9px;border:0;border-bottom:3px solid #c9bfa2;background:#fff;color:#24401a;cursor:pointer}
-.card .bind:hover{background:#fff8dc}
-.card .bind.listen{background:#ffe27a;animation:pulse2 .6s infinite alternate}
-@keyframes pulse2{to{background:#fff3c4}}
-.ctl select{font:500 12px Fredoka,sans-serif;max-width:180px}
-.warn{font-size:12px;color:#b5651d}
-.card .logo{display:block;width:180px;max-width:60%;margin:-6px auto 6px;mix-blend-mode:multiply}
-.keys.rexy{margin-top:8px;color:#cc3366}
-.ctlnote{background:#4f9a2a;color:#fff;border-radius:10px;padding:8px 12px;font-weight:600;margin:6px 0}
-.keys.padsSeen{text-align:left;margin:4px 0 6px}
-.keys.tip{margin-top:8px;background:#eef6e2;border-radius:10px;padding:6px 10px}
-.card.menu{background:#eaf3d6;border-color:#3f7f22}
-.menuhead{--headbg:#2b571c;background:radial-gradient(ellipse at 50% 20%,#3a6e26,var(--headbg) 70%);border-radius:18px;margin:-8px -10px 12px;padding:16px 18px 6px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
-.menuhead .rexy{display:block;width:250px;max-width:72%;margin:0 auto}
-.menuhead .presents{font:600 15px Fredoka,sans-serif;color:#f4eccc;letter-spacing:.32em;margin:2px 0 6px;padding-left:.32em}
-.menuhead .pslogo{display:block;width:100%;margin:0 auto;filter:drop-shadow(0 4px 3px rgba(0,0,0,.4))}
+/* title card: the turret drawing under the logo, and the level picker */
+.menuhead{--headbg:#2b571c}
 .menuhead .turret{display:block;width:84px;margin:2px auto 0;color:#a9dc63}
-.card.menu{overflow-x:hidden}
-@media (max-height:520px){.menuhead{padding:8px 12px 4px;margin-top:-14px}.menuhead .rexy{width:130px}.menuhead .presents{font-size:12px;margin:0 0 3px}.menuhead .pslogo{width:auto;max-width:100%;height:52px}.menuhead .turret{width:54px}}
+@media (max-height:520px){.menuhead .turret{width:54px}}
 .lvlpick{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:2px 0 12px}
-.card .lvlpick button.lv{font-size:14px;padding:6px 12px;border-bottom-width:3px;border-radius:11px}
-.credits{margin-top:14px;padding-top:10px;border-top:2px solid #ece3cc;font-size:13px;color:#5b6b4e;line-height:1.6}
-.credits a{color:#cc3366;font-weight:600;text-decoration:none}
-.credits a:hover{text-decoration:underline}
+.rxp-card .lvlpick button.lv{font-size:14px;padding:6px 12px;border-bottom-width:3px;border-radius:11px}
 </style>
 <script>
 // start-up safety net: if the game can't start (e.g. the browser has 3D graphics switched off), say why on screen instead of a blank page
@@ -238,14 +164,20 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border-radius:5px;backgrou
   <div id="tl" class="panel"><div class="lvl" id="lvlName">Level 1</div><div id="knocked">0 / 0</div><div id="score">£0</div><div id="secrets"></div></div>
   <div id="timer" class="panel">0:00</div>
   <div id="banner"></div>
-  <button id="pauseBtn" aria-label="Pause">❚❚</button>
 </div>
 <div id="flash"></div>
-<div id="overlay"><div class="card" id="card"></div></div>
+<!-- the menu card (#overlay / #card) is made by rexy-players.js -->
 
 <script type="module">
 import * as THREE from 'three';
+import { createPlayers } from './rexy-players.js';   // the Rexy Arcade menu + controls template (shared by every arcade game)
+import MX_PROPS from './moto-props.js';             // mini motocross course pieces (mx-…), in the editor for every room
 import * as CANNON from 'cannon-es';
+// RIDE ADD-ONS: ?ride=<name> loads <name>.js, a game that rides around this room and level instead of shooting it
+// (Sean's toy motocross bike, for one). See RIDE-ADDONS.md. Without ?ride, Pea Shooter plays exactly as before.
+const RIDE_NAME = new URLSearchParams(location.search).get('ride');
+const RIDE = RIDE_NAME && /^[a-z0-9][a-z0-9_-]*$/i.test(RIDE_NAME) ? (await import(`./${RIDE_NAME}.js`)).default : null;
+if (RIDE) document.body.classList.add('riding');
 
 // =====================================================================
 //  CONSTANTS
@@ -600,6 +532,34 @@ function surfaceAt(x, z, y) {
   return top;
 }
 
+// ---------- Clappy: the Rexy Racer star hides once in every level ----------
+// A cut-out of Clappy (the racer's own sprite sheet: 4 chomp frames side by side). The room hides him and decides
+// what reveals him: a secret spot you have to find with no clues. He isn't one of the room's listed secrets, so
+// the HUD and the menu never hint he's there; he only shows on the results card once he's found.
+const clappyTex = new THREE.TextureLoader().load('clappy.png');
+clappyTex.colorSpace = THREE.SRGBColorSpace; clappyTex.repeat.set(0.25, 1);
+const clappies = [];
+let clappyFound = false;
+function hideClappy(x, y, z, ry = 0, size = 0.22) {
+  const m = addMesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({ map: clappyTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }), x, y, z, { ry, cast: false });
+  const C = { m, t: -1, reveal() {
+    if (C.t >= 0) return; C.t = 0;
+    if (clappyFound) return; clappyFound = true;
+    const who = actor || players[0];
+    credit(2500, who); banner(tag(who) + '🎬 YOU FOUND CLAPPY! +£250', true); sfx.fanfare(); updateHUD();
+  } };
+  clappies.push(C); return C;
+}
+function updateClappy(dt) {
+  for (const C of clappies) {
+    if (C.t < 0) continue;
+    C.t += dt;
+    const chomp = C.t < 4;   // chomps away for a few seconds, then grins with his mouth open
+    clappyTex.offset.x = chomp ? (Math.floor(C.t * 9) % 4) * 0.25 : 0;
+    C.m.scale.setScalar(1 + 0.35 * Math.sin(Math.min(C.t, 1) * Math.PI) * Math.exp(-C.t * 1.5));
+  }
+}
+
 // ---------- hinged doors (cupboards, freezer, microwave) ----------
 // hinge: point on the hinge line; dir: unit [x,z] from hinge to the free (handle) edge; n: outward [x,z]
 const doors = [];
@@ -619,7 +579,7 @@ function makeDoor(o) {
   const D = { pivot, mesh, body, w, h, s, closed: phi, open: phi - s * openAng, angle: phi, target: phi, wobT: 0, isOpen: false, dead: false };
   body.onPea = (p, pt, nrm, P) => {
     const l = mesh.worldToLocal(pt.clone());
-    if (o.onHit) o.onHit(D, p, l.x + w / 2, l.y, P, pt);
+    const hit = D.onHit || o.onHit; if (hit) hit(D, p, l.x + w / 2, l.y, P, pt);
     return true;
   };
   D.openDoor = () => { if (!D.isOpen) { D.isOpen = true; D.target = D.open; sfx.creak(); } };
@@ -690,29 +650,18 @@ function buildKitchen() {
 
   // wall cupboards with doors (north + south)
   upperRun(-ROOM, 2.05, -ROOM, -ROOM + 0.35, 1);
-  upperRun(-ROOM, 1.3, ROOM, ROOM - 0.35, -1);
+  const southCups = upperRun(-ROOM, 1.3, ROOM, ROOM - 0.35, -1);
+  { // Clappy hides at the back of the 4th south wall cupboard (behind you at the start)
+    const D = southCups[3]; D.onHit = clappyCupboardHit; D.clappyHits = 0;
+    D.clappy = hideClappy(-0.85, UB + 0.25, ROOM - 0.05, Math.PI, 0.26);   // at the back, peeking over whatever is on the shelf
+  }
 
   buildFridge();
   buildMicrowave();
   buildWindowAndGarden();
   buildLamps();
 
-  // angled spice racks across the two worktop corners, so knocked items can't hide in the corner
-  for (const sz of [-1, 1]) {
-    const cx = -ROOM + 0.33, cz = sz * (ROOM - 0.33), ry = sz < 0 ? Math.PI / 4 : Math.PI * 3 / 4;  // shelves face the room
-    const rack = new THREE.Group(); rack.position.set(cx, CT, cz); rack.rotation.y = ry; scene.add(rack);
-    const wd = std(0xa8703e, { roughness: .6 });
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.04), wd); back.position.y = 0.21; rack.add(back);
-    const spice = [0xc0392b, 0xe6b422, 0x6e8b3d, 0x8d5524, 0xd35400, 0x7f8c8d];
-    for (const [k, y] of [[0, 0.12], [1, 0.3]]) {
-      const sh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.02, 0.07), wd); sh.position.set(0, y, 0.04); rack.add(sh);
-      for (let i = 0; i < 6; i++) { const j = new THREE.Mesh(cyl(0.02, 0.02, 0.07, 10), std(spice[(i + k * 3) % 6], { roughness: .5 })); j.position.set(-0.36 + i * 0.145, y + 0.045, 0.045); rack.add(j); }
-    }
-    rack.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    const b = new CANNON.Body({ mass: 0, material: mWall });
-    b.addShape(new CANNON.Box(new CANNON.Vec3(0.475, 0.25, 0.05)));
-    b.position.set(cx, CT + 0.25, cz); b.quaternion.setFromEuler(0, ry, 0); world.addBody(b);
-  }
+  // (the corner spice racks are gone at Rob's request: the worktop corners are open, so you can see into them)
 
   // west open shelf
   staticBox(0.26, 0.04, 2.7, -ROOM + 0.13, SH - 0.02, -0.15, M.wood);
@@ -816,15 +765,27 @@ function upperRun(x0, x1, zBack, zFront, nz) {
   SURF.push({ x0, x1, z0: Math.min(zBack, zFront), z1: Math.max(zBack, zFront), y: UB });
   const n = Math.max(1, Math.round(w / 0.6)), dl = w / n;
   for (let i = 0; i <= n; i++) staticBox(th, yt - yb - 2 * th, d, x0 + dl * i + (i === 0 ? th / 2 : i === n ? -th / 2 : 0), (yb + yt) / 2, cz, M.upper, mWall);
+  const made = [];
   for (let i = 0; i < n; i++) {
     const left = i % 2 === 0;   // hinge side alternates; the handle is always on the free edge
     const hx = left ? x0 + dl * i + 0.004 : x0 + dl * (i + 1) - 0.004;
-    makeDoor({
+    made[i] = makeDoor({
       hinge: [hx, (yb + yt) / 2, zFront], dir: [left ? 1 : -1, 0], n: [0, nz], w: dl - 0.008, h: yt - yb - 0.008, t: 0.018,
       mat: M.upperDoor, handle: { size: [0.022, 0.16, 0.025], fromEdge: 0.05, y: -(yt - yb) / 2 + 0.13 },
       onHit: cupboardHit,
     });
   }
+  return made;
+}
+// Clappy's cupboard: it's stuck. Only the 3rd frozen pea on the handle opens it, and until then it just
+// rattles like any stuck door (an ordinary pea on its handle doesn't even peek it open: no clues)
+function clappyCupboardHit(D, p, along, ly, P, pt) {
+  if (D.isOpen) return;
+  if (p.kind === 'f' && along > D.w * 0.6 && ++D.clappyHits >= 3) {
+    D.openDoor();
+    if (!secret('cupboard', 200, '🚪 CUPBOARD OPEN!')) award(50, pt);
+    D.clappy.reveal();
+  } else D.rattle();
 }
 function cupboardHit(D, p, along, ly, P, pt) {
   if (D.isOpen) return;
@@ -1468,7 +1429,8 @@ function spawn(d) {
   if (!F[d.t]) { console.warn('Unknown item type:', d.t); return; }
   const f = F[d.t](d.o || {}, RX);
   const isMag = d.t === 'magnet';
-  const body = new CANNON.Body({ mass: isMag ? 0 : f.mass, material: f.slide ? mSlide : mItem, linearDamping: f.slide ? 0.6 : 0.04, angularDamping: 0.5,
+  const fixed = !!(d.fixed ?? f.fixed);   // course pieces: fixed in place, or loose (the editor's tick box)
+  const body = new CANNON.Body({ mass: isMag || fixed ? 0 : f.mass, material: f.slide ? mSlide : mItem, linearDamping: f.slide ? 0.6 : 0.04, angularDamping: 0.5,
     allowSleep: true, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.6 });
   for (const [s, off, q] of f.shapes) body.addShape(s, off ? new CANNON.Vec3(...off) : undefined, q);
   let rot;
@@ -1479,8 +1441,8 @@ function spawn(d) {
   f.g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(f.g);
   const it = { body, g: f.g, name: f.name, pts: f.pts || 100, mass: f.mass, bonus: !!d.bonus, magnet: isMag, knocked: false, claimed: false,
-    optional: !!d.optional, fruit: ['apple', 'orange', 'banana'].includes(d.t), brk: f.brk, flakes: f.flakes, metal: !!f.metal, gone: false };
-  it.def = d; it.base = f.base;
+    optional: !!d.optional || !!f.course, course: !!f.course, fruit: ['apple', 'orange', 'banana'].includes(d.t), brk: f.brk, flakes: f.flakes, metal: !!f.metal, gone: false };
+  it.def = d; it.base = f.base; it.fixed = fixed; it.fixedDefault = !!f.fixed; it.ends = f.ends;   // ends: where toy track joins up (editor snapping)
   body.item = it;
   body.addEventListener('collide', e => onItemCollide(it, e));
   if (it.bonus) { it.spr = new THREE.Sprite(sparkMat); it.spr.scale.setScalar(0.16); scene.add(it.spr); }
@@ -1498,7 +1460,7 @@ function loadLevel(L) {
   level = L;
   L.items.forEach(spawn);
   if (!EDIT) for (let i = 0; i < 240; i++) world.step(STEP);     // let everything settle before play (not in the editor)
-  for (const it of items) if (it.body.position.y < FLOOR_LINE && !inCab(it.body.position)) console.warn('Item fell during settle:', it.name, it.body.position);
+  for (const it of items) if (!it.course && it.body.position.y < FLOOR_LINE && !inCab(it.body.position)) console.warn('Item fell during settle:', it.name, it.body.position);
   toaster = items.find(i => i.name === 'Toaster');
   requiredTotal = items.filter(i => !i.optional).length;
   score = 0; knockedCount = 0; timeLeft = L.time; outTimer = 0; endTimer = -1; acc = 0;
@@ -1582,7 +1544,7 @@ function claimBonus(it, who) {
   sfx.bonus(); renderPod(who); updateHUD();
 }
 function knock(it) {
-  if (it.knocked) return;
+  if (it.knocked || it.course) return;   // course pieces (mx-…) are scenery, never targets
   it.knocked = true; if (!it.optional) knockedCount++;
   credit(it.pts, it.lastOwner || players[0]);
   floatText('+' + money(it.pts), it.body.position);
@@ -1690,7 +1652,7 @@ function syncAll() {
       it.glint.scale.setScalar(0.05 + Math.max(0, Math.sin(t * 2.6)) * 0.12);
       it.glint.material.rotation = t;
     }
-    if (!it.knocked && it.body.position.y < FLOOR_LINE && !inCab(it.body.position)) knock(it);
+    if (!it.knocked && !it.course && it.body.position.y < FLOOR_LINE && !inCab(it.body.position)) knock(it);   // course pieces are never targets
   }
   for (const f of flyers) { f.mesh.position.copy(f.body.position); f.mesh.quaternion.copy(f.body.quaternion); }
 }
@@ -1949,6 +1911,12 @@ function makeGun(main, trim) {
   const bore = mesh(new THREE.CircleGeometry(0.026, 24), BORE, 0, 0.005, -0.641); bore.rotation.y = Math.PI; slide.add(bore);   // hollow end
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.005, -0.66); slide.add(muzzle);
   for (const z of [-0.18, -0.36, -0.54]) slide.add(mesh(new THREE.TorusGeometry(z < -0.5 ? 0.037 : 0.042, 0.007, 8, 24), trim, 0, 0.005, z));
+  { // the ring sight: a wire target on a post on top of the barrel, like a WW2 Bofors (it's what the scope view shows)
+    const sight = new THREE.Group(); sight.position.set(0, 0.05, -0.27); slide.add(sight);
+    sight.add(mesh(new THREE.BoxGeometry(0.012, 0.075, 0.012), toyDark, 0, 0.0375, 0));                     // post
+    for (const r of [0.07, 0.044, 0.02]) sight.add(mesh(new THREE.TorusGeometry(r, 0.0045, 6, 32), toyDark, 0, 0.145, 0));
+    for (const rz of [0, Math.PI / 2]) { const bar = mesh(new THREE.BoxGeometry(0.14, 0.005, 0.005), toyDark, 0, 0.145, 0); bar.rotation.z = rz; sight.add(bar); }
+  }
   // the hopper: a clear box of peas on the breech, filled with however many are left
   const hopper = new THREE.Group(); hopper.position.set(0, 0.13, 0.04); pitchG.add(hopper);
   hopper.add(mesh(new THREE.BoxGeometry(0.16, 0.13, 0.14), new THREE.MeshStandardMaterial({ color: 0xe8f6ff, transparent: true, opacity: 0.28, roughness: 0.05, depthWrite: false })));
@@ -1989,23 +1957,6 @@ function makePlayer(idx) {
   pl.gun.body.label = 'Player ' + (idx + 1);
   pl.gun.body.onPea = (p) => { if (p.owner !== pl) { sfx.boing(); floatText('boing!', p.body.position, 'hint'); } return true; };
   pl.hud = makeHud(idx);
-  pl.touchAds = false;
-  pl.hud.tfire.addEventListener('pointerdown', e => { e.preventDefault(); lastTouchT = performance.now(); shoot(pl); });
-  pl.hud.taim.addEventListener('pointerdown', e => { e.preventDefault(); lastTouchT = performance.now(); pl.touchAds = !pl.touchAds; pl.hud.taim.classList.toggle('on', pl.touchAds); });   // latches: tap again to unzoom
-  // joystick: thumb on the stick, aim speed follows how far it's pushed
-  pl.stickV = { x: 0, y: 0 };
-  { const st = pl.hud.stick, knob = pl.hud.knob; let sid = null;
-    const setKnob = e => {
-      const r = st.getBoundingClientRect(), R = r.width / 2, max = R * 0.78;   // plenty of travel for fine control
-      let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const d = Math.hypot(dx, dy);
-      if (d > max) { dx *= max / d; dy *= max / d; }
-      knob.style.transform = `translate(${dx}px,${dy}px)`; pl.stickV.x = dx / max; pl.stickV.y = dy / max;
-    };
-    const release = e => { if (e.pointerId !== sid) return; sid = null; pl.stickV.x = pl.stickV.y = 0; knob.style.transform = ''; };
-    st.addEventListener('pointerdown', e => { e.preventDefault(); lastTouchT = performance.now(); sid = e.pointerId; try { st.setPointerCapture(sid); } catch (err) {} setKnob(e); });
-    st.addEventListener('pointermove', e => { if (e.pointerId === sid) { lastTouchT = performance.now(); setKnob(e); } });
-    st.addEventListener('pointerup', release); st.addEventListener('pointercancel', release);
-  }
   players.push(pl); return pl;
 }
 // where the turrets stand: the level's guns.one / guns.two spots ({x, z, y?, yaw?}); the kitchen's island spots otherwise
@@ -2027,7 +1978,7 @@ function setMode(two) {
     } else if (pl.gun.body.world) world.removeBody(pl.gun.body);
     pl.pitch = 0.08;
   });
-  layout(); refreshDevices();
+  layout();
 }
 // raised platforms from the level file: { x, z, w, d, h, color?, wood? } — the guns usually stand on one
 const platformObjs = [];
@@ -2108,25 +2059,27 @@ function updateScope(pl) {
   _pp.set(0, -0.04, -0.45); cam.localToWorld(_pp);
   _pv.copy(_dir).multiplyScalar(P.speed);
   const W = paneW(), H = innerHeight, cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.42;
-  let svg = `<line x1="${cx - R}" y1="${cy}" x2="${cx - 14}" y2="${cy}" stroke="#e9ffd0" stroke-width="1.5"/><line x1="${cx + 14}" y1="${cy}" x2="${cx + R}" y2="${cy}" stroke="#e9ffd0" stroke-width="1.5"/>
-    <line x1="${cx}" y1="${cy - R}" x2="${cx}" y2="${cy - 14}" stroke="#e9ffd0" stroke-width="1.5"/><line x1="${cx}" y1="${cy + 14}" x2="${cx}" y2="${cy + R}" stroke="#e9ffd0" stroke-width="1.5"/>
-    <circle cx="${cx}" cy="${cy}" r="2.5" fill="#ff5a3a"/>`;
-  const marks = [1, 2, 3, 4, 5, 6]; let mi = 0, impact = null;
-  for (let i = 0; i < 400 && (mi < marks.length || (range && !impact)); i++) {
+  // a WW2 AA ring sight (like a Bofors): three wire rings and a cross, on a post that runs down to the barrel.
+  // Drawn twice, a pale halo under dark metal, so it reads on light and dark backgrounds alike.
+  const wire = (d, w) => `<g fill="none" stroke-linecap="round">${[['rgba(233,255,208,.55)', w + 3], ['#232a24', w]].map(([c, sw]) => `<path d="${d}" stroke="${c}" stroke-width="${sw}"/>`).join('')}</g>`;
+  const ring = r => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0`;
+  let svg = `<path d="M${cx - 5} ${cy + R} L${cx - 9} ${H + 2} L${cx + 9} ${H + 2} L${cx + 5} ${cy + R}Z" fill="#232a24" stroke="rgba(233,255,208,.55)" stroke-width="1.5"/>`   // the post
+    + wire(ring(R) + ring(R * 0.62) + ring(R * 0.27), 3)
+    + wire(`M${cx - R} ${cy}H${cx - 6}M${cx + 6} ${cy}H${cx + R}M${cx} ${cy - R}V${cy - 6}M${cx} ${cy + 6}V${cy + R}`, 2)
+    + `<circle cx="${cx}" cy="${cy}" r="2.5" fill="#ff5a3a"/>`;
+  const marks = [1, 2, 3, 4, 5, 6]; let mi = 0;
+  for (let i = 0; i < 400 && mi < marks.length; i++) {
     _pv.y -= 9.82 * 0.004; _pp.addScaledVector(_pv, 0.004);
     const d = _pp.distanceTo(c);
-    if (range && !impact && d >= range) impact = toScreen(_pp, cam);
-    if (mi < marks.length && d >= marks[mi]) {
+    if (d >= marks[mi]) {
       const s = toScreen(_pp, cam), off = Math.hypot(s.x - cx, s.y - cy);
       if (s.ok && off < R - 10 && s.y > cy + 3) {
         const w = 22 + marks[mi] * 6;
-        svg += `<line x1="${s.x - w}" y1="${s.y}" x2="${s.x + w}" y2="${s.y}" stroke="#e9ffd0" stroke-width="1.5"/><text x="${s.x + w + 5}" y="${s.y + 4}">${marks[mi]}m</text>`;
+        svg += wire(`M${s.x - w} ${s.y}H${s.x + w}`, 1.5) + `<text x="${s.x + w + 5}" y="${s.y + 4}">${marks[mi]}m</text>`;
       }
       mi++;
     }
   }
-  // where the pea will actually be at the range-finder distance
-  if (impact && impact.ok && isFinite(impact.x) && isFinite(impact.y)) svg += `<path d="M${impact.x} ${impact.y - 7} L${impact.x + 7} ${impact.y} L${impact.x} ${impact.y + 7} L${impact.x - 7} ${impact.y}Z" fill="none" stroke="#ffb03a" stroke-width="2.5"/>`;
   h.svg.setAttribute('viewBox', `0 0 ${W} ${H}`); h.svg.innerHTML = svg;
 }
 
@@ -2200,16 +2153,14 @@ const POD_SVG = `<svg viewBox="0 0 380 70">
       <path d="M16,36 C6,32 2,20 10,12" fill="none" stroke="#2c6414" stroke-width="5" stroke-linecap="round"/>
     </svg>`;
 function makeHud(idx) {
-  const pane = document.createElement('div'); pane.className = 'pane'; pane.dataset.i = idx;
-  pane.innerHTML = `<div class="cross"></div>
-    <div class="stick"><div class="knob"></div></div><button class="tfire">FIRE</button><button class="taim">AIM</button>
+  const pane = rp.pane(idx); pane.classList.add('pane');   // the template's pane for this player (its touch controls are already in it)
+  pane.insertAdjacentHTML('beforeend', `<div class="cross"></div>
     <div class="pod"><div class="ammoNum"></div>${POD_SVG}<div class="peaRow"></div></div>
     <div class="ptag panel">P${idx + 1} <b>£0</b></div>
-    <div class="scope"><div class="ring"></div><svg class="scopeSvg"></svg><div class="scopeInfo"><div class="rangeTxt"></div><div class="targetTxt"></div></div></div>`;
-  $('hud').prepend(pane);   // panes sit underneath the shared top panels
+    <div class="scope"><div class="ring"></div><svg class="scopeSvg"></svg><div class="scopeInfo"><div class="rangeTxt"></div><div class="targetTxt"></div></div></div>`);
   const q = s => pane.querySelector(s);
   return { pane, cross: q('.cross'), pod: q('.pod'), peaRow: q('.peaRow'), ammoNum: q('.ammoNum'), ptag: q('.ptag b'),
-    scope: q('.scope'), svg: q('.scopeSvg'), range: q('.rangeTxt'), target: q('.targetTxt'), tfire: q('.tfire'), taim: q('.taim'), stick: q('.stick'), knob: q('.knob') };
+    scope: q('.scope'), svg: q('.scopeSvg'), range: q('.rangeTxt'), target: q('.targetTxt') };
 }
 function renderPod(pl) {
   const h = pl.hud, a = pl.ammo; h.peaRow.innerHTML = '';
@@ -2317,18 +2268,7 @@ const sfx = {
 // =====================================================================
 //  FLOW: menu / play / pause / results
 // =====================================================================
-function showCard(html, onGo) {
-  $('card').innerHTML = html; $('overlay').classList.remove('hide');
-  $('card').classList.toggle('menu', html.includes('class="menuhead"'));   // the title screen gets its own green look
-  $('card').querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); onGo(b.dataset.m); });
-}
-function menu() {
-  state = 'menu';
-  showCard(`<div class="menuhead">
-    <img class="rexy" src="rexy-arcade-logo.webp" alt="Rexy Arcade">
-    <div class="presents">presents</div>
-    <img class="pslogo" src="pea-shooter-logo.webp" alt="Pea Shooter">
-    <svg class="turret" viewBox="78 14 210 110" aria-hidden="true"><g fill="var(--headbg)" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+const TURRET_SVG = `<svg class="turret" viewBox="78 14 210 110" aria-hidden="true"><g fill="var(--headbg)" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
       <path d="M90 116H210" /><circle cx="90" cy="116" r="4" /><circle cx="210" cy="116" r="4" />
       <rect x="106" y="111" width="88" height="9" rx="3" /><rect x="118" y="104" width="64" height="8" rx="3" />
       <path d="M106 82H132" /><rect x="100" y="66" width="6" height="32" rx="2.5" />
@@ -2340,58 +2280,48 @@ function menu() {
         <g fill="currentColor" stroke="none"><circle cx="135" cy="40" r="3" /><circle cx="142" cy="40" r="3" /><circle cx="149" cy="40" r="3" /><circle cx="138.5" cy="34" r="3" /><circle cx="145.5" cy="34" r="3" /></g>
       </g>
       <circle cx="146" cy="62" r="15" /><path d="M146 47V77M131 62H161" /><circle cx="146" cy="62" r="4" /><path d="M157 51.5l5 -5" />
-    </g></svg>
-    </div>
-    ${LEVEL_LIST.length > 1 ? `<div class="lvlpick">${LEVEL_LIST.map((l, i) => `<button class="lv ${l.id === level.id ? 'on' : 'ghost'}" data-m="L:${l.id}">${i + 1} · ${l.name}</button>`).join('')}</div>`
-      : `<div class="sub">Level ${levelNo()} · ${level.name}</div>`}
-    <ul>
-      <li data-i="🎯">Knock <b>everything</b> ${room.goal || 'off the worktops'} and onto the floor. Breakables are worth more.</li>
-      <li data-i="🎮">${CFG.p[0].device === 'touch' ? 'Thumb stick (or drag) to aim, <b>FIRE</b> to shoot, <b>AIM</b> to zoom on and off. Gamepads and mice work too — see Controls.' : 'Mouse to aim, <b>click</b> to fire, <b>right-click</b> or <b>Z</b> to look down the sight.'}</li>
-      <li data-i="🌈">Peas drop — <b>aim above</b> targets for long shots.</li>
-      <li data-i="❄️">Hit the glowing <b>❄ targets</b> for frozen peas. They hit much harder…</li>
-      <li data-i="🔍">…hard enough to open things. This ${room.noun || 'room'} has <b>${Object.keys(SECRETS).length} secrets</b>.</li>
-      <li data-i="⏱️"><b>${level.peas} peas</b> each and <b>${fmt(level.time)}</b> on the clock.</li>
-    </ul>
-    <div class="modes"><button data-m="1">1 Player</button><button data-m="2">2 Players</button><button class="ghost" data-m="c">🎮 Controls</button></div>
-    <div class="keys"><span class="p1">P1</span> ${ctlSummary(0)} &nbsp; <span class="p2">P2</span> ${ctlSummary(1)}</div>
-    ${isIPhone && !standalone ? '<div class="keys tip">📱 For full screen on iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>, then play from the icon.</div>' : ''}
-    <div class="credits">Developed by <b>Rexy Gaming</b> · <a href="https://www.rexygaming.com" target="_blank" rel="noopener">www.rexygaming.com</a><br>Game design by <b>Rob Portazier</b></div>`,
-    m => m.startsWith('L:') ? goLevel(m.slice(2)) : start(m));
+    </g></svg>`;
+// with a ride add-on, the title card, controls and actions are the add-on's (move mode); the room and level stay Pea Shooter's
+function rideKit(o) {
+  if (!RIDE) return o;
+  const kit = RIDE.kit || {}, k = { ...o, ...kit };
+  for (const x of ['menuExtra', 'onMenu', 'pauseInfo', 'logo', 'headArt', 'howTo']) if (!(x in kit)) delete k[x];
+  k.id = kit.id || RIDE_NAME; k.title = kit.title || 'Ride'; k.mode = 'move'; k.actions = kit.actions || [];
+  k.onStart = n => { audio(); setMode(n === 2); resetPlayers(); hideGuns(); RIDE.start?.(n); };
+  return k;
 }
-function ctlSummary(i) {
-  const c = CFG.p[i], k = c.keys;
-  if (c.device === 'touch') return `${c.touch === 'drag' ? '👆 drag to aim' : '🕹️ stick aims'} · <kbd>FIRE</kbd> · <kbd>AIM</kbd> on/off`;
-  if (c.device === 'gamepad') return `🎮 ${c.pad === -1 ? 'any pad' : 'pad ' + (c.pad + 1)}${c.stick === 'left' ? ' L stick' : c.stick === 'right' ? ' R stick' : ''} · <kbd>${padName(c.pads.fire)}</kbd> fire · <kbd>${padName(c.pads.zoom)}</kbd> zoom`;
-  const aim = c.device === 'mouse' ? '🖱️ aim' : ['u', 'l', 'd', 'r'].map(n => `<kbd>${keyName(k[n])}</kbd>`).join('') + ' aim';
-  const fire = c.device === 'mouse' ? `click / <kbd>${keyName(k.fire)}</kbd>` : `<kbd>${keyName(k.fire)}</kbd>`;
-  const zoom = c.device === 'mouse' ? `right-click / <kbd>${keyName(k.zoom)}</kbd>` : `<kbd>${keyName(k.zoom)}</kbd>`;
-  return `${aim} · ${fire} fire · ${zoom} zoom`;
-}
-// full screen where the browser allows it (Android, iPad). iPhone Safari doesn't, so iPhone players get an Add to Home Screen tip.
-const isIPhone = /iPhone|iPod/.test(navigator.userAgent), standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-function goFullscreen() {
-  if (!isTouch || standalone) return;
-  const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (!f || document.fullscreenElement || document.webkitFullscreenElement) return;
-  try { const pr = f.call(el, { navigationUI: 'hide' }); if (pr && pr.then) pr.then(() => { if (twoP && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }).catch(() => {}); } catch (e) {}
-}
-function start(m) {
-  if (m === 'c') { controlsMenu('menu'); return; }
-  audio(); goFullscreen();
-  if (state === 'over') { location.reload(); return; }
-  if (state === 'menu') { setMode(m === '2'); resetPlayers(); updateHUD(); }
-  $('overlay').classList.add('hide');
-  state = 'play';
-  lockPointer();
-}
-function pause() {
-  if (state !== 'play') return; state = 'paused';
-  showCard(`<h2>Paused</h2><div class="sub">${knockedCount} / ${requiredTotal} knocked off · ${active().map(pl => (twoP ? pl.name + ' ' : '') + pl.ammo.length + ' peas').join(' · ')}</div>
-    <div class="modes"><button data-m="r">Resume</button><button class="ghost" data-m="c">🎮 Controls</button></div>`, m => m === 'c' ? controlsMenu('pause') : resume());
-}
+function hideGuns() { for (const pl of players) { pl.gun.root.visible = false; if (pl.gun.body.world) world.removeBody(pl.gun.body); } }
+const rp = createPlayers(rideKit({
+  id: 'peashooter', canvas,                         // controls stay saved under 'peashooter.controls'
+  title: 'Pea Shooter', logo: 'pea-shooter-logo.webp', headArt: TURRET_SVG,
+  actions: [
+    { id: 'fire', label: 'Fire', verb: 'shoot', keys: ['KeyX', 'Comma'], pad: 'RT', shared: ['LT', 'RT'], mouse: 0, touch: 'FIRE' },
+    { id: 'zoom', label: 'Zoom', verb: 'look down the sight', keys: ['KeyZ', 'KeyM'], pad: 'LT', shared: ['LB', 'RB'], mouse: 2, touch: 'AIM', latch: true },
+  ],
+  menuExtra: () => LEVEL_LIST.length > 1
+    ? `<div class="lvlpick">${LEVEL_LIST.map((l, i) => `<button class="lv ${l.id === level.id ? 'on' : 'ghost'}" data-m="L:${l.id}">${i + 1} · ${l.name}</button>`).join('')}</div>`
+    : `<div class="sub">Level ${levelNo()} · ${level.name}</div>`,
+  onMenu: m => { if (m.startsWith('L:')) goLevel(m.slice(2)); },
+  howTo: () => [
+    ['🎯', `Knock <b>everything</b> ${room.goal || 'off the worktops'} and onto the floor. Breakables are worth more.`],
+    ['🌈', 'Peas drop — <b>aim above</b> targets for long shots.'],
+    ['❄️', 'Hit the glowing <b>❄ targets</b> for frozen peas. They hit much harder…'],
+    ['🔍', `…hard enough to open things. This ${room.noun || 'room'} has <b>${Object.keys(SECRETS).length} secrets</b>.`],
+    ['⏱️', `<b>${level.peas} peas</b> each and <b>${fmt(level.time)}</b> on the clock.`],
+  ],
+  pauseInfo: () => `${knockedCount} / ${requiredTotal} knocked off · ${active().map(pl => (twoP ? pl.name + ' ' : '') + pl.ammo.length + ' peas').join(' · ')}`,
+  quit: false,                                      // as before: Resume or Controls (the desktop app adds its own Quit)
+  onStart: n => { audio(); setMode(n === 2); resetPlayers(); updateHUD(); },
+  onState: st => { if (state !== 'edit') state = st; },   // the template's menu / play / paused / controls / over
+  controlsExtra: () => `<div class="keys gfxrow"><b>Graphics:</b> ${['auto', '0', '1', '2', '3'].map(v => `<button class="seg sm ${gfxMode === v ? 'on' : ''}" data-a="gfx" data-v="${v}">${v === 'auto' ? 'Auto' + (gfxMode === 'auto' && gfxLvl ? ' (now ' + GFX[gfxLvl].name + ')' : '') : GFX[+v].name}</button>`).join('')}
+      <br><small>Auto lowers the detail by itself if the game runs slowly.</small></div>`,
+  onControls: (a, b) => { if (a === 'gfx') setGfx(b.dataset.v); },
+}));
+const menu = () => rp.menu();
+const pause = () => rp.pause();
 function end(reason) {
-  if (state !== 'play') return; state = 'over';
-  if (document.exitPointerLock) document.exitPointerLock();
+  if (state !== 'play') return;
+  rp.end();   // state → 'over', and the mouse is let go
   const total = requiredTotal, pct = knockedCount / total, clear = knockedCount === total;
   const bonuses = active().map(pl => { const b = clear ? pl.ammo.length * 20 + Math.ceil(timeLeft) * 10 : 0; pl.score += b; score += b; return b; });
   const stars = clear ? 3 : pct >= 0.8 ? 2 : pct >= 0.5 ? 1 : 0;
@@ -2403,15 +2333,16 @@ function end(reason) {
   startTour();
   $('overlay').classList.add('docked', 'hide');
   setTimeout(() => {
-    showCard(`<h2>${title}</h2>
+    rp.showCard(`<h2>${title}</h2>
     <div class="stars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">★</span>`).join('')}</div>
     <div class="stat"><b>${knockedCount}</b> / ${total} knocked off (${Math.round(pct * 100)}%)</div>
     <div class="stat">Cupboard valuables: <b>${valuables}</b> / ${vTotal}</div>
     ${clear && !twoP ? `<div class="stat">Bonus: ${a.ammo.length} peas × £2 + ${Math.ceil(timeLeft)}s × £1 = <b>${money(bonuses[0])}</b></div>` : ''}
     ${twoP ? `<div class="stat"><span class="p1">P1</span> damage bill <b class="bill">£0</b></div><div class="stat"><span class="p2">P2</span> damage bill <b class="bill">£0</b></div><div class="winner">${winner}</div>`
            : `<div class="stat">Damage bill <b class="bill">£0</b></div>`}
+    ${clappyFound ? '<div class="stat">🎬 <b>You found Clappy!</b></div>' : ''}
     <div class="secrets">${Object.entries(SECRETS).map(([k, v]) => `<span class="${found.has(k) ? 'on' : ''}">${found.has(k) ? v : '🔒 ???'}</span>`).join('')}</div><br>
-    <button>Play again</button>`, start);
+    <button data-m="again">Play again</button>`, () => location.reload());
     const t0 = performance.now(), bills = [...$('card').querySelectorAll('.bill')], targets = twoP ? [a.score, b.score] : [score];
     const tally = () => {   // tally the damage bills up while the camera tours
       const k = Math.min(1, (performance.now() - t0) / 2500), e = 1 - Math.pow(1 - k, 3);
@@ -2424,279 +2355,23 @@ function end(reason) {
 }
 
 // =====================================================================
-//  CONTROLS — each player picks a device (touch / mouse / keyboard / gamepad); buttons are remappable; saved in this browser
+//  INPUT — every device, remapping and the Controls menu come from the template; this turns its numbers into aiming
 // =====================================================================
-const canTouch = isTouch || navigator.maxTouchPoints > 0;
-const DEFAULT_CFG = () => ({ p: [
-  { device: isTouch ? 'touch' : 'mouse', pad: 0, touch: 'stick', stick: 'any', keys: { u: 'KeyW', d: 'KeyS', l: 'KeyA', r: 'KeyD', fire: 'KeyX', zoom: 'KeyZ' }, pads: { fire: 'RT', zoom: 'LT' }, mouse: { fire: 0, zoom: 2 } },
-  { device: isTouch ? 'touch' : 'keyboard', pad: 1, touch: 'stick', stick: 'any', keys: { u: 'KeyI', d: 'KeyK', l: 'KeyJ', r: 'KeyL', fire: 'Comma', zoom: 'KeyM' }, pads: { fire: 'RT', zoom: 'LT' }, mouse: { fire: 0, zoom: 2 } },
-] });
-let CFG = DEFAULT_CFG();
-try {   // saved settings, topped up with anything newer versions added
-  const saved = JSON.parse(localStorage.getItem('peashooter.controls'));
-  if (saved && saved.p && saved.p.length === 2) CFG.p = CFG.p.map((d, i) => ({ ...d, ...saved.p[i], keys: { ...d.keys, ...saved.p[i].keys }, pads: { ...d.pads, ...saved.p[i].pads }, mouse: { ...d.mouse, ...saved.p[i].mouse } }));
-  for (const c of CFG.p) if (c.device === 'touch' && !canTouch) c.device = 'keyboard';
-} catch (e) {}
-const saveCfg = () => { try { localStorage.setItem('peashooter.controls', JSON.stringify(CFG)); } catch (e) {} };
-const DEVICES = () => [...(canTouch ? ['touch'] : []), 'mouse', 'keyboard', 'gamepad'];
-const DEV_LABEL = { touch: '👆 Touch', mouse: '🖱️ Mouse', keyboard: '⌨️ Keys', gamepad: '🎮 Pad' };
-const devOf = pl => CFG.p[pl.idx].device;
-const mousePlayer = () => active().find(pl => devOf(pl) === 'mouse');
-const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L-stick', 'R-stick', 'D-up', 'D-down', 'D-left', 'D-right'];
-const MOUSE_NAMES = ['Left click', 'Middle click', 'Right click', 'Back button', 'Fwd button'];
-const KEY_NAMES = { Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=',
-  Space: 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl',
-  ControlRight: 'R Ctrl', AltLeft: 'L Alt', AltRight: 'R Alt', Enter: 'Enter', Tab: 'Tab', Backspace: 'Bksp' };
-const keyName = c => !c ? '—' : KEY_NAMES[c] || c.replace(/^Key|^Digit|^Numpad/, '');
-const connectedPads = () => (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(Boolean);
-// show each player's on-screen FIRE / AIM only if they're on touch, plus a pause button for touch players
-function refreshDevices() {
-  for (const pl of players) {
-    pl.hud.pane.classList.toggle('touchctl', devOf(pl) === 'touch');
-    pl.hud.pane.classList.toggle('dragmode', CFG.p[pl.idx].touch === 'drag');   // drag-to-aim players don't get a stick
-  }
-  document.body.classList.toggle('hastouch', active().some(pl => devOf(pl) === 'touch'));
-}
-
-// =====================================================================
-//  INPUT — touch, mouse, keyboard and gamepads, per the controls settings
-// =====================================================================
-const SENS = 0.0022;
-const keys = new Set(), mouseBtns = new Set(), touches = new Map();
-let binding = null, mouseLockFailed = false, mDrag = null, lastTouchT = -1e9;
-function look(pl, dx, dy, s) {
-  pl.yaw -= dx * s; pl.pitch -= dy * s;
+const canTouch = rp.canTouch;
+addEventListener('resize', layout);
+function look(pl, dx, dy) {
+  pl.yaw -= dx; pl.pitch -= dy;
   pl.pitch = Math.max(-0.75, Math.min(0.95, pl.pitch));
 }
-function lockPointer() {
-  if (!mousePlayer() || mouseLockFailed) return;
-  if (!canvas.requestPointerLock) { mouseLockFailed = true; return; }   // e.g. iPhone/iPad: fall back to drag-to-aim
-  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { mouseLockFailed = true; }); } catch (e) { mouseLockFailed = true; }
-}
-// ---- mouse: locked cursor where possible; otherwise drag to aim and click (without dragging) to fire ----
-const fromTouch = () => performance.now() - lastTouchT < 800;   // ignore the fake mouse events a tap makes
-document.addEventListener('mousemove', e => {
-  if (state !== 'play') return;
-  const pl = mousePlayer(); if (!pl) return;
-  const s = SENS * pl.cam.fov / 70;
-  if (document.pointerLockElement === canvas) look(pl, e.movementX, e.movementY, s);
-  else if (mDrag && !fromTouch()) { look(pl, e.movementX, e.movementY, s * 1.5); mDrag.moved += Math.abs(e.movementX) + Math.abs(e.movementY); }
-});
-document.addEventListener('mousedown', e => {
-  if (binding && binding.group === 'mouse') { e.preventDefault(); setBind(e.button); return; }
-  if (e.target !== canvas || state !== 'play' || fromTouch()) return;
-  const pl = mousePlayer(); if (!pl) return;
-  const c = CFG.p[pl.idx];
-  if (!mouseLockFailed && document.pointerLockElement !== canvas) { lockPointer(); return; }
-  mouseBtns.add(e.button);
-  if (e.button !== c.mouse.fire) return;
-  if (document.pointerLockElement === canvas) shoot(pl);
-  else mDrag = { t: performance.now(), moved: 0 };
-}, true);
-addEventListener('mouseup', e => {
-  mouseBtns.delete(e.button);
-  const pl = mousePlayer();
-  if (mDrag && pl && e.button === CFG.p[pl.idx].mouse.fire) { if (mDrag.moved < 8 && performance.now() - mDrag.t < 350) shoot(pl); mDrag = null; }
-});
-addEventListener('contextmenu', e => e.preventDefault());
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && mousePlayer()) { mouseBtns.clear(); pause(); } });
-// ---- keyboard ----
-document.addEventListener('keydown', e => {
-  if (binding) { e.preventDefault(); if (e.code === 'Escape') { binding = null; controlsMenu(); } else if (binding.group === 'keys') setBind(e.code); return; }
-  if (e.code === 'Escape') { pause(); return; }
-  if (['Space', 'Comma', 'Slash', 'Quote', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-  keys.add(e.code);
-  if (state !== 'play' || e.repeat) return;
-  let fired = false;
-  for (const pl of active()) { const c = CFG.p[pl.idx]; if ((c.device === 'keyboard' || c.device === 'mouse') && e.code === c.keys.fire) { shoot(pl); fired = true; } }
-  if (!fired && e.code === 'Space' && ['keyboard', 'mouse'].includes(CFG.p[0].device)) shoot(players[0]);   // Space also fires for P1
-});
-document.addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); mouseBtns.clear(); mDrag = null; pause(); });   // Steam overlay, alt-tab etc. pause the game
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-// ---- touch: drag on your own side of the screen to aim (several fingers at once is fine) ----
-function touchOwner(x) {
-  const tp = active().filter(pl => devOf(pl) === 'touch');
-  if (!twoP) return tp[0] || null;
-  return tp.find(pl => pl.idx === (x < innerWidth / 2 ? 0 : 1)) || null;
-}
-canvas.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse') return;
-  lastTouchT = performance.now();
-  const pl = touchOwner(e.clientX);
-  if (pl) touches.set(e.pointerId, { pl, x: e.clientX, y: e.clientY });
-});
-canvas.addEventListener('pointermove', e => {
-  const t = touches.get(e.pointerId); if (!t) return;
-  lastTouchT = performance.now();
-  if (state === 'play') look(t.pl, e.clientX - t.x, e.clientY - t.y, 0.0045 * t.pl.cam.fov / 70);
-  t.x = e.clientX; t.y = e.clientY;
-});
-for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, e => touches.delete(e.pointerId));
-$('pauseBtn').addEventListener('pointerdown', e => { e.preventDefault(); pause(); });
-addEventListener('resize', layout);
-addEventListener('gamepadconnected', () => { if (state === 'controls') controlsMenu(); });
-addEventListener('gamepaddisconnected', () => { if (state === 'controls') controlsMenu(); });
-
-// held keys and gamepads are read every frame
-const deadzone = v => Math.abs(v) < 0.15 ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - 0.15) / 0.85, 1.6);
-// a pad input is a button number, an axis pushed past half-way ('a5+', 'a2-'), or a named control ('LT', 'RB', 'START'…).
-// Named controls are worked out per pad: browsers that know the pad use the standard layout; otherwise (e.g. Firefox on
-// Linux / Steam Deck) it's the raw Xbox-style layout, where the triggers are axes 2 and 5 and the right stick is axes 3/4.
-const NAMED = { standard: { LT: 6, RT: 7, LB: 4, RB: 5, A: 0, START: 9 }, raw: { LT: 'a2+', RT: 'a5+', LB: 4, RB: 5, A: 0, START: 7 } };
-const layoutOf = pad => pad.mapping === 'standard' || pad.axes.length < 6 ? 'standard' : 'raw';
-const resolvePad = (pad, b) => typeof b === 'string' && b in NAMED.standard ? NAMED[layoutOf(pad)][b] : b;
-const stickAxes = (pad, which) => which === 'left' ? [0, 1] : layoutOf(pad) === 'standard' ? [2, 3] : [3, 4];
-const padVal = (pad, b) => {
-  b = resolvePad(pad, b);
-  if (typeof b === 'number') return !!pad.buttons[b]?.pressed;
-  const m = /^a(\d+)([+-])$/.exec(b || ''); if (!m) return false;
-  const v = pad.axes[+m[1]] || 0; return m[2] === '+' ? v > 0.5 : v < -0.5;
-};
-const padName = b => { if (typeof b === 'string' && b in NAMED.standard) return b === 'START' ? 'Start' : b; if (typeof b === 'number') return PAD_NAMES[b] || 'Btn ' + b; const m = /^a(\d+)([+-])$/.exec(b || ''); return m ? `Axis ${m[1]}${m[2]}` : '—'; };
-const padPrev = {};   // `${pad}:${input}` → held last frame, so a press only counts once
-const padPressed = (pad, b) => padVal(pad, b) && !padPrev[pad.index + ':' + resolvePad(pad, b)];
-const padsFor = c => c.pad === -1 ? connectedPads() : connectedPads().filter(q => q.index === c.pad);   // -1 = any pad
-function endPads() {   // end of frame: remember what was held
-  for (const pad of connectedPads()) {
-    pad.buttons.forEach((x, i) => padPrev[pad.index + ':' + i] = !!x.pressed);
-    pad.axes.forEach((v, a) => { padPrev[pad.index + ':a' + a + '+'] = v > 0.5; padPrev[pad.index + ':a' + a + '-'] = v < -0.5; });
+function applyInput(inputs) {
+  for (const inp of inputs) {
+    const pl = players[inp.i]; if (!pl) continue;
+    const zk = pl.cam.fov / 70;   // zoomed in: aim slower
+    look(pl, inp.aim.x * zk, inp.aim.y * zk);
+    if (inp.pressed.fire) shoot(pl);
+    pl.ads = pl.forceAds || !!inp.held.zoom;
   }
 }
-function controls(dt) {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  for (const pl of active()) {
-    const c = CFG.p[pl.idx], zk = pl.cam.fov / 70;
-    let zoom = pl.forceAds || (c.device === 'touch' && pl.touchAds);
-    if (c.device === 'gamepad') {
-      let st = [0, 0];   // the stick that's pushed furthest, across the pad(s) this player uses
-      for (const pad of padsFor(c)) {
-        for (const which of c.stick === 'any' ? ['left', 'right'] : [c.stick]) {
-          const [ax, ay] = stickAxes(pad, which), v = [pad.axes[ax] || 0, pad.axes[ay] || 0];
-          if (Math.hypot(...v) > Math.hypot(...st)) st = v;
-        }
-        if (padPressed(pad, c.pads.fire)) shoot(pl);
-        if (padPressed(pad, 'START')) pause();
-        zoom = zoom || padVal(pad, c.pads.zoom);
-      }
-      look(pl, deadzone(st[0]) * 2.4 * zk * dt, deadzone(st[1]) * 2.4 * zk * dt, 1);
-    } else if (c.device === 'touch') {
-      if (c.touch !== 'drag') {
-        // speed follows how far the knob is pushed, on a smooth curve (slow near the middle, no sudden jump at the rim),
-        // and eases towards the new speed rather than snapping to it
-        const v = pl.stickV, m = Math.min(1, Math.hypot(v.x, v.y)), DZ = 0.08;
-        let tx = 0, ty = 0;
-        if (m > DZ) { const k = Math.pow((m - DZ) / (1 - DZ), 1.8) / m; tx = v.x * k; ty = v.y * k; }
-        const sr = pl.stickRate || (pl.stickRate = { x: 0, y: 0 }), ease = 1 - Math.exp(-dt * 9);
-        sr.x += (tx - sr.x) * ease; sr.y += (ty - sr.y) * ease;
-        if (Math.abs(sr.x) + Math.abs(sr.y) > 1e-4) look(pl, sr.x * 1.6 * zk * dt, sr.y * 1.6 * zk * dt, 1);
-      }
-    } else {   // keyboard aim works for the mouse player too
-      const k = c.keys;
-      const kx = (keys.has(k.r) ? 1 : 0) - (keys.has(k.l) ? 1 : 0), ky = (keys.has(k.d) ? 1 : 0) - (keys.has(k.u) ? 1 : 0);
-      pl.held = (kx || ky) ? pl.held + dt : 0;
-      if (kx || ky) { const sp = (0.45 + Math.min(1, pl.held / 0.7) * 1.35) * zk; look(pl, kx * sp * dt, ky * sp * dt, 1); }   // slow at first for fine aim
-      zoom = zoom || keys.has(k.zoom) || (c.device === 'mouse' && mouseBtns.has(c.mouse.zoom));
-    }
-    pl.ads = zoom;
-  }
-}
-// once per frame: catch a button / trigger while remapping, Start resumes from pause
-function pollPads() {
-  for (const pad of connectedPads()) {
-    if (binding && binding.group === 'pads' && (CFG.p[binding.i].pad === -1 || pad.index === CFG.p[binding.i].pad)) {
-      const b = pad.buttons.findIndex((x, i) => x.pressed && !padPrev[pad.index + ':' + i]);
-      if (b >= 0) { setBind(b); continue; }
-      const rest = (binding.rest || {})[pad.index] || pad.axes.map(() => 0);   // an axis that's moved well away from where it rested (a trigger, usually)
-      const a = pad.axes.findIndex((v, k) => Math.abs(v - (rest[k] ?? 0)) > 0.6);
-      if (a >= 0) { setBind('a' + a + (pad.axes[a] - (rest[a] ?? 0) > 0 ? '+' : '-')); continue; }
-    }
-    if (state === 'paused' && (padPressed(pad, 'START') || padPressed(pad, 'A'))) resume();
-  }
-}
-
-// =====================================================================
-//  CONTROLS MENU
-// =====================================================================
-let ctlBack = 'menu', ctlNote = '';
-function controlsMenu(back) {
-  if (back) ctlBack = back;
-  state = 'controls';
-  const pads = connectedPads();
-  const devBtns = i => DEVICES().map(d => `<button class="seg ${CFG.p[i].device === d ? 'on' : ''}" data-a="dev" data-i="${i}" data-v="${d}">${DEV_LABEL[d]}</button>`).join('');
-  const cell = (i, group, name, label) => {
-    const on = binding && binding.i === i && binding.group === group && binding.name === name;
-    return `<button class="bind ${on ? 'listen' : ''}" data-a="bind" data-i="${i}" data-g="${group}" data-n="${name}">${on ? (group === 'keys' ? 'press a key…' : group === 'mouse' ? 'click a button…' : 'press a button…') : label}</button>`;
-  };
-  const rows = (i) => {
-    const c = CFG.p[i], r = (t, html) => `<tr><td>${t}</td><td>${html}</td></tr>`;
-    if (c.device === 'touch') return r('Aim', ['stick', 'drag'].map(m => `<button class="seg sm ${(c.touch || 'stick') === m ? 'on' : ''}" data-a="tmode" data-i="${i}" data-v="${m}">${m === 'stick' ? '🕹️ Thumb stick' : '👆 Drag screen'}</button>`).join(''))
-      + r('Fire', '<b>FIRE</b> button') + r('Zoom', '<b>AIM</b> button — tap on, tap off');
-    if (c.device === 'gamepad') {
-      const opts = `<option value="-1" ${c.pad === -1 ? 'selected' : ''}>Any pad</option>` + pads.map(p => `<option value="${p.index}" ${p.index === c.pad ? 'selected' : ''}>Pad ${p.index + 1} · ${p.id.slice(0, 22)}</option>`).join('');
-      return r('Gamepad', `<select data-a="pad" data-i="${i}">${opts}</select>`)
-        + r('Aim', ['left', 'right', 'any'].map(s => `<button class="seg sm ${c.stick === s ? 'on' : ''}" data-a="stick" data-i="${i}" data-v="${s}">${{ left: 'L stick', right: 'R stick', any: 'Either' }[s]}</button>`).join(''))
-        + r('Fire', cell(i, 'pads', 'fire', padName(c.pads.fire)))
-        + r('Zoom', cell(i, 'pads', 'zoom', padName(c.pads.zoom)));
-    }
-    let h = '';
-    if (c.device === 'mouse') h += r('Aim', 'Mouse') + r('Fire (mouse)', cell(i, 'mouse', 'fire', MOUSE_NAMES[c.mouse.fire])) + r('Zoom (mouse)', cell(i, 'mouse', 'zoom', MOUSE_NAMES[c.mouse.zoom]));
-    for (const [n, t] of [['u', 'Aim up'], ['d', 'Aim down'], ['l', 'Aim left'], ['r', 'Aim right'], ['fire', 'Fire'], ['zoom', 'Zoom']])
-      h += r(c.device === 'mouse' ? t + ' (key)' : t, cell(i, 'keys', n, keyName(c.keys[n])));
-    return h;
-  };
-  const col = i => `<div class="ctlcol"><div class="ctlhead"><span class="p${i + 1}">P${i + 1}</span>${i ? ' <small>(2-player games)</small>' : ''}</div>
-    <div class="segs">${devBtns(i)}</div><table>${rows(i)}</table></div>`;
-  const seen = pads.length ? pads.map(p => `Pad ${p.index + 1}: ${p.id.slice(0, 40)} <small>(${layoutOf(p)} layout)</small>`).join('<br>')
-    : '<span class="warn">none yet — press any button on your pad. On Steam Deck desktop mode, Steam may be turning the controls into mouse + keyboard instead.</span>';
-  $('card').innerHTML = `<h2>Controls</h2>
-    ${ctlNote ? `<div class="ctlnote">${ctlNote}</div>` : ''}
-    <div class="keys padsSeen">🎮 <b>Gamepads seen:</b> ${seen}</div>
-    <div class="ctl">${col(0)}${col(1)}</div>
-    <div class="keys gfxrow"><b>Graphics:</b> ${['auto', '0', '1', '2', '3'].map(v => `<button class="seg sm ${gfxMode === v ? 'on' : ''}" data-a="gfx" data-v="${v}">${v === 'auto' ? 'Auto' + (gfxMode === 'auto' && gfxLvl ? ' (now ' + GFX[gfxLvl].name + ')' : '') : GFX[+v].name}</button>`).join('')}
-      <br><small>Auto lowers the detail by itself if the game runs slowly.</small></div>
-    <div class="modes"><button class="ghost" data-a="shared">🎮 One pad, two players</button><button class="ghost" data-a="reset">Reset</button><button data-a="done">Done</button></div>
-    <div class="keys"><b>One pad, two players</b> (e.g. Steam Deck): P1 left stick, <kbd>LT</kbd> fire, <kbd>LB</kbd> zoom · P2 right stick, <kbd>RT</kbd> fire, <kbd>RB</kbd> zoom.
-      If a trigger doesn't respond, click its button above and pull the trigger to set it.</div>
-    <div class="keys">Click a button, then press the new key, mouse button or pad button. <kbd>Esc</kbd> cancels.
-      On a phone or tablet, a mouse that can't lock its cursor drags to aim and clicks to fire.</div>
-    <div class="keys rexy">With <b>Rexy devices</b> use mouse mode for 1 player and joystick mode for 2 player games.</div>`;
-  $('overlay').classList.remove('hide', 'docked');
-}
-function setBind(v) {
-  const { i, group, name } = binding, c = CFG.p[i];
-  if (group === 'keys') for (const o of CFG.p) for (const k in o.keys) if (o.keys[k] === v) o.keys[k] = '';   // a key does one job
-  c[group][name] = v;
-  binding = null; saveCfg(); controlsMenu();
-}
-function resume() { $('overlay').classList.add('hide'); state = 'play'; lockPointer(); }
-$('card').addEventListener('click', e => {
-  if (state !== 'controls') return;
-  const b = e.target.closest('[data-a]'); if (!b) return;
-  const i = +b.dataset.i, a = b.dataset.a;
-  if (a === 'dev') {
-    const d = b.dataset.v; CFG.p[i].device = d;
-    if (d === 'mouse') { const o = CFG.p[1 - i]; if (o.device === 'mouse') o.device = canTouch ? 'touch' : 'keyboard'; }   // one mouse, one player
-    if (d === 'gamepad') { const ps = connectedPads(); if (CFG.p[i].pad !== -1 && ps.length && !ps.some(p => p.index === CFG.p[i].pad)) CFG.p[i].pad = ps[Math.min(i, ps.length - 1)].index; }
-  }
-  else if (a === 'stick') CFG.p[i].stick = b.dataset.v;
-  else if (a === 'tmode') CFG.p[i].touch = b.dataset.v;
-  else if (a === 'bind') {
-    binding = { i, group: b.dataset.g, name: b.dataset.n }; e.stopPropagation();
-    binding.rest = {}; for (const q of connectedPads()) binding.rest[q.index] = [...q.axes];   // where each pad's axes sit at rest
-  }
-  else if (a === 'gfx') setGfx(b.dataset.v);
-  else if (a === 'shared') {   // one gamepad, two players: left half of the pad is P1, right half is P2
-    Object.assign(CFG.p[0], { device: 'gamepad', pad: -1, stick: 'left', pads: { fire: 'LT', zoom: 'LB' } });
-    Object.assign(CFG.p[1], { device: 'gamepad', pad: -1, stick: 'right', pads: { fire: 'RT', zoom: 'RB' } });
-    ctlNote = '✓ Set: P1 left stick + LT / LB · P2 right stick + RT / RB, on whichever pad is connected.';
-  }
-  else if (a === 'reset') CFG = DEFAULT_CFG();
-  else if (a === 'done') { binding = null; ctlNote = ''; saveCfg(); refreshDevices(); if (ctlBack === 'pause') { state = 'play'; pause(); } else menu(); return; }
-  saveCfg(); refreshDevices(); controlsMenu();
-  if (a === 'shared') $('card').scrollTop = 0;   // show the confirmation and both players' new settings
-});
-$('card').addEventListener('change', e => { if (state === 'controls' && e.target.dataset.a === 'pad') { CFG.p[+e.target.dataset.i].pad = +e.target.value; saveCfg(); } });
 
 // =====================================================================
 //  MAIN LOOP
@@ -2707,7 +2382,7 @@ function tick(dt) {
   if (editHook) editHook(dt);
   const live = state === 'play' || state === 'over';
   if (live) physics(dt);
-  if (state === 'play') {
+  if (state === 'play' && !RIDE) {   // a ride add-on runs its own rules (no clock, peas or targets)
     timeLeft -= dt;
     for (const pl of active()) pl.cool = Math.max(0, pl.cool - dt);
     const s = Math.ceil(timeLeft); if (s <= 10 && s !== lastBeep && s > 0) { lastBeep = s; sfx.beep(); }
@@ -2720,7 +2395,7 @@ function tick(dt) {
   if (live) {
     updateDoors(dt); room.tick?.(dt);
   }
-  room.always?.(dt); updateDebris(live ? dt : 0);
+  room.always?.(dt); updateClappy(dt); updateDebris(live ? dt : 0);
 }
 // own gun hidden and own barrel shown in your own view; the other player's gun shown
 function setView(me) {
@@ -2728,6 +2403,19 @@ function setView(me) {
 }
 function renderAll() {
   const W = innerWidth, H = innerHeight;
+  if (RIDE?.camera && state !== 'edit' && RIDE.camera(0, W, H)) {   // a ride add-on draws each player's view with its own camera
+    for (const pl of players) { pl.gun.yaw.visible = false; pl.vm.visible = false; }
+    const n = twoP ? 2 : 1;
+    renderer.setScissorTest(n > 1);
+    for (let i = 0; i < n; i++) {
+      const cam = RIDE.camera(i, W / n, H); if (!cam) continue;
+      renderer.shadowMap.autoUpdate = i === 0;
+      renderer.setViewport(i * W / n, 0, W / n, H); renderer.setScissor(i * W / n, 0, W / n, H);
+      renderer.render(scene, cam);
+    }
+    renderer.shadowMap.autoUpdate = true; renderer.setScissorTest(false);
+    return;
+  }
   if (!twoP || tour) {
     setView(tour || state === 'edit' ? null : players[0]);
     renderer.setViewport(0, 0, W, H); renderer.render(scene, camera);
@@ -2746,9 +2434,11 @@ function renderAll() {
 function frame(t) {
   const rawDt = (t - last) / 1000, dt = Math.min(rawDt, 0.05); last = t;
   if (state === 'play') watchPerf(rawDt); else perf.skip = 30;
-  pollPads();
-  if (state === 'play') controls(dt);
-  endPads();
+  { // the template reads every device (call it every frame, menus too)
+    const inputs = rp.poll(dt);
+    if (!RIDE) applyInput(inputs);
+    else if (state === 'play') RIDE.update?.(dt, inputs);   // a ride add-on moves its riders before the physics step
+  }
   tick(dt);
   shake = Math.max(0, shake - dt * 1.2);
   if (tour) tourUpdate(dt);
@@ -2799,7 +2489,7 @@ const RX = {
   spawn, get items() { return items; }, get level() { return level; },
   secret, award, banner, explode, addDebris, sfx, floatText, get shake() { return shake; }, set shake(v) { shake = v; },
   // effects + helpers rooms can use for their own puzzles
-  dmat, geoShard, geoBall, geoGrain, puff, spark, flash, puddle, shatter, knock, rnd, surfaceAt, inBox, PEA, FROZEN, players,
+  dmat, geoShard, geoBall, geoGrain, puff, spark, flash, puddle, shatter, knock, rnd, surfaceAt, inBox, PEA, FROZEN, players, hideClappy,
   get actor() { return actor; }, set actor(v) { actor = v; }, get state() { return state; },
 };
 const LEVEL_LIST = [{ id: 'kitchen', name: LEVELS[0].name }];
@@ -2833,15 +2523,15 @@ if (EDIT || PARAMS.has('draft')) {
 SECRETS = room.secrets || {};
 FLOOR_LINE = level.floorLine ?? 0.42;
 if (room.bounds) BOUNDS = room.bounds;
-Object.assign(F, room.props || {});
+Object.assign(F, MX_PROPS, room.props || {});
 if (room.sun) { sun.position.set(...room.sun.pos); sun.target.position.set(...room.sun.target); if (room.sun.intensity != null) sun.intensity = room.sun.intensity; if (room.sun.color != null) sun.color.set(room.sun.color); }
 if (room.hemi) { if (room.hemi.sky != null) hemi.color.set(room.hemi.sky); if (room.hemi.ground != null) hemi.groundColor.set(room.hemi.ground); if (room.hemi.intensity != null) hemi.intensity = room.hemi.intensity; }
 if (room.background != null) scene.background = new THREE.Color(room.background);
 room.build(RX);
 buildPlatforms(level.platforms || []);
 makePlayer(0);
-refreshDevices();
 loadLevel(level);
+if (RIDE && !EDIT) await RIDE.setup?.({ ...RX, camera, renderer, canvas, rp, CT, STEP, level });   // the room and level are built: the add-on adds its riders' bits
 menu();
 if (PARAMS.has('draft') && !EDIT) {   // playing a draft: a way back to the editor
   const a = document.createElement('a'); a.className = 'drafttag'; a.textContent = '✏️ Playing your draft · back to the editor';
@@ -2862,10 +2552,10 @@ requestAnimationFrame(frame);
 
 // handy hooks for testing in the console
 window.PS = { get state() { return state; }, PEA, FROZEN, TUNE, items: () => items, players,
-  aim(y, p, i = 0) { players[i].yaw = y; players[i].pitch = p; }, shoot: (i = 0) => shoot(players[i]), start, world, ammo: (i = 0) => players[i].ammo,
+  aim(y, p, i = 0) { players[i].yaw = y; players[i].pitch = p; }, shoot: (i = 0) => shoot(players[i]), start: m => rp.start(+m || 1), world, ammo: (i = 0) => players[i].ammo, rp,
   doors, MW, FZ, WINDOW, FEEDER, lamps, found, giveFrozen(n, i = 0) { for (let k = 0; k < n; k++) players[i].ammo.unshift('f'); renderPod(players[i]); },
   setAds(v, i = 0) { players[i].forceAds = v; }, end, get tour() { return tour; }, tourStep(sec) { for (let i = 0; i < sec * 60; i++) tourUpdate(1 / 60); },
-  keys, sim(sec) { for (let i = 0; i < sec * 60; i++) { tick(1 / 60); players.forEach(p => p.cool = 0); } } };
+  sim(sec) { for (let i = 0; i < sec * 60; i++) { tick(1 / 60); players.forEach(p => p.cool = 0); } } };
 </script>
 </body>
 </html>

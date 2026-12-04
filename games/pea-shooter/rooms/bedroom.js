@@ -313,6 +313,30 @@ function updateDaylight(dt) {
 }
 
 // ---------- furniture helpers ----------
+// Clappy hides in a hole in the wall behind the TV-static poster over the sofa. The poster is pinned on well: it
+// takes 3 frozen peas to tear it down, and ordinary peas just bounce off it (no clues).
+function hideClappyBehindPoster(X, poster, wallZ) {
+  const { THREE, addMesh, staticBody, mats } = X, { x, y } = poster.position;
+  addMesh(new THREE.CircleGeometry(0.15, 28), X.std(0x0a0608, { roughness: 1 }), x, y, wallZ - 0.002, { ry: Math.PI, cast: false });   // the hole
+  const C = X.hideClappy(x, y - 0.01, wallZ - 0.006, Math.PI, 0.24);
+  const body = staticBody(0.46, 0.65, 0.02, x, y, wallZ - 0.024, mats.mWall);
+  body.label = 'Poster';
+  let hits = 0;
+  body.onPea = (p) => {
+    if (p.kind === 'f' && ++hits >= 3) {
+      S.posterFall = { m: poster, vy: 0, done: false };
+      X.world.removeBody(body); X.sfx.creak(); C.reveal();
+    }
+    return true;
+  };
+}
+function updatePoster(dt) {
+  const P = S.posterFall; if (!P || P.done) return;
+  P.vy -= 9.8 * dt * 0.6; P.m.position.y += P.vy * dt;            // flutters down (paper: falls slower)
+  P.m.rotation.x = Math.min(0.35, P.m.rotation.x + dt * 0.5);      // tipping away from the wall as it goes
+  P.m.position.z -= dt * 0.05;
+  if (P.m.position.y < 0.32) { P.m.position.y = 0.32; P.done = true; }
+}
 function wardrobeHit(D, p, along, ly, P, pt) {
   if (D.isOpen) return;
   const onHandle = along > D.w * 0.6;
@@ -686,7 +710,7 @@ export default {
     poster('glitch', B.x0 + 0.005, 1.35, -0.55, Math.PI / 2);
     poster('battery', B.x0 + 0.005, 1.3, 0.25, Math.PI / 2, 0.9);
     poster('moth', B.x1 - 0.005, 1.6, -0.2, -Math.PI / 2, 0.85);
-    poster('static', -1.65, 1.5, B.z1 - 0.005, Math.PI, 1);
+    hideClappyBehindPoster(X, poster('static', -1.65, 1.5, B.z1 - 0.014, Math.PI, 1), B.z1);
     poster('neon', B.x0 + 0.005, 1.5, -1.9, Math.PI / 2, 0.8);
 
     buildLamp(X);
@@ -730,6 +754,7 @@ export default {
 
     updateBlinds(dt);
     updateDaylight(dt);
+    updatePoster(dt);
   },
   always(dt) {
     const Bw = S.bowl; if (!Bw || Bw.broken) return;
