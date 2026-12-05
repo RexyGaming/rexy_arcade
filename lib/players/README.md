@@ -17,13 +17,22 @@ The goal: **any controller, against any controller, on as many devices as possib
 - **Everything can be remapped, and is saved in the browser:**
   - **Movement:**
     - keys: any 4 keys;
-    - pad: left stick, right stick, **Buttons** (any 4 pad buttons, D-pad by default), or **Any**;
+    - pad: left stick, right stick, **Buttons** (any 4 pad buttons, D-pad by default), **Bound axes**, or **Any**;
+    - **Bound axes** (1.6): click **↔ axis**, then move the wheel or stick, and the kit listens for whichever axis
+      moves; the same for **↕ axis**. Bound axes are read straight, with no deadband and no curve: how far is how fast;
+    - **🎡 Rexy Wheels (joystick)** (1.6.2): one click sets up Rexy Wheels in joystick mode: axis 3 pans, axis 4 tilts,
+      3× a thumb stick's speed (`rexyAxes`, `rexySpeed`), joystick button 0 does the first action and button 2 the
+      second (`rexyButtons`). It has its own Sensitivity;
+    - **⊘ Null drift** (1.6.3): some controllers (Rexy Wheels) read a hair off zero when still. With bound axes, click it
+      and keep the controls still for a second: the kit measures the wobble and ignores that much either side (with a
+      small margin, and no jump past it);
     - mouse: movement, with click to grab the cursor;
     - touch: thumb stick, or drag the screen.
   - **Movement options for every device:**
     - **↔ Flip** and **↕ Flip** reverse a direction;
     - **⤡ Swap** swaps across and up/down (handy for a Rexy Wheel fitted the other way round);
-    - **Sensitivity** (in racing games, or when a game switches it on).
+    - **Sensitivity** (− / +, 0.1 to 5) for every device, in every game. Each device keeps its own, so a player's mouse,
+      pad and keys can each be set differently.
   - **Actions** (fire, zoom, jump…): any key, any mouse button, any pad button or trigger, plus on-screen buttons
     for touch.
 - **🎮 One pad, two players** (Steam Deck; the button only shows while a Steam Deck or a twin-stick pad is connected): P1 has the left stick, D-pad and left shoulder buttons; P2 has the right
@@ -46,7 +55,6 @@ The goal: **any controller, against any controller, on as many devices as possib
     desktop pointer.
   - **Sticks, D-pad, keys and the touch stick** move it at a steady speed.
   - **A dragged finger** moves it 1:1 with the finger.
-  - **Sensitivity** is on.
 - **Aiming games** like Pea Shooter (`mode: 'aim'`, the default): the same inputs turn a view instead.
 
 Try them:
@@ -150,7 +158,7 @@ Each player's entry from `rp.poll(dt)` has:
 | `actions` | `[]` | 0 to 3 buttons (see below). |
 | `title` / `logo` | — | The game's name, or a logo image to show instead of the name. |
 | `mouseWord` | `'Mouse'` | How the title card names the mouse ("Mouse or Rexy Wheels"). |
-| `sensitivity` | on in move mode | A Sensitivity row (− / +, 0.25 to 3) for each player in Controls. |
+| `sensitivity` | on | A Sensitivity row (− / +, 0.1 to 5) for each player in Controls, kept per device. `false` hides it. |
 | `rawMouse` | on in move mode | Raw, un-accelerated mouse counts (`unadjustedMovement`), with a fallback. |
 | `moveFilter(dx, dy, i)` | — | Move mode only. Vets each raw mouse event before the kit adds it to the frame. Return `[dx, dy]` to use it (changed or not), or nothing to drop it. A single impossible delta is usually a pointer warp - the cursor hitting a screen edge, or the lock re-engaging - and only the game knows what counts as impossible in its own world. Rexy Racer uses it to throw away jumps bigger than a hand could make. Without it, nothing changes. |
 | `arcadeLogo` | `'rexy-arcade-logo.webp'` | Set to `null` to hide it. |
@@ -165,6 +173,7 @@ Each player's entry from `rp.poll(dt)` has:
 | `stickLabel` | `'Move'` / `'Aim'` | What movement is called in the menus. |
 | `designer` | `'Rob Portazier'` | The "Game design by" credit. |
 | `lookSpeed`, `touchSpeed`, `keySpeed`, `mouseSens`, `dragSens`, `dragMouseGain` | pixel values (move), or Pea Shooter's values (aim) | How fast movement feels. |
+| `rexyAxes`, `rexySpeed`, `rexyButtons` | `[3, 4]`, `3`, `[0, 2]` | The 🎡 Rexy Wheels (joystick) preset: pan and tilt axes, speed against a thumb stick, and the joystick buttons for the 1st and 2nd actions. |
 
 ### Actions
 
