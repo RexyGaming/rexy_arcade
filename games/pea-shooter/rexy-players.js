@@ -14,7 +14,11 @@
 //  See README.md next to this file for how to use it. Copy this file into the game's folder; don't edit the copy.
 //  Fix it here in Rexy Arcade/lib/players/ and copy it again.
 // =====================================================================
-export const KIT_VERSION = '1.5.0';   // 1.5: Controls button on its own row (portrait screens); "One pad, two players" only with a twin-stick pad
+export const KIT_VERSION = '1.6.3';   // 1.6.3: Null drift: measure the bound axes at rest and ignore that much either side
+                                      // 1.6.2: Rexy Wheels joystick = axes 3/4, ×3 speed; bound axes are linear with no deadband; Wheel feel removed
+                                      // 1.6.1: 🎡 Rexy Wheels (joystick) preset, live axis readout in Controls, kit version shown
+                                      // 1.6: bind any pad axis by listening (Rexy Wheels in joystick mode), Sensitivity for every device
+                                      // 1.5: Controls button on its own row (portrait screens); "One pad, two players" only with a twin-stick pad
                                       // 1.4: moveFilter — a move-mode game can vet each raw mouse event (pointer-warp guard)
                                       // 1.3: stable page hooks for platform shells (#overlay, #card, .modes…), onState
 
@@ -29,7 +33,7 @@ const MOUSE_NAMES = ['Left click', 'Middle click', 'Right click', 'Back button',
 const KEY_NAMES = { Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=',
   Space: 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl',
   ControlRight: 'R Ctrl', AltLeft: 'L Alt', AltRight: 'R Alt', Enter: 'Enter', Tab: 'Tab', Backspace: 'Bksp' };
-const DEV_LABEL = { touch: '👆 Touch', mouse: '🖱️ Mouse', keyboard: '⌨️ Keys', gamepad: '🎮 Pad' };
+const DEV_LABEL = { touch: '👆 Touch', mouse: '🖱️ Mouse', keyboard: '⌨️ Keys', gamepad: '🎮 Pad', rexy: '🎡 Rexy Wheels (joystick)' };
 export const keyName = c => !c ? '—' : KEY_NAMES[c] || c.replace(/^Key|^Digit|^Numpad/, '');
 
 // ---- gamepads ----
@@ -78,7 +82,10 @@ export function createPlayers(o) {
     arcadeLogo: 'rexy-arcade-logo.webp',
     designer: 'Rob Portazier',
     players: 2,            // 1 for single-player games: no 2 Players button, no P2 column
-    sensitivity: move,     // a per-player Sensitivity row in Controls (always on for move mode)
+    sensitivity: true,     // a per-player, per-device Sensitivity row in Controls (set false to hide it)
+    rexyAxes: [3, 4],      // 🎡 Rexy Wheels in joystick mode: pan wheel, tilt wheel
+    rexyButtons: [0, 2],   // ...and the joystick buttons for the game's 1st and 2nd actions (fire, aim/zoom)
+    rexySpeed: 3,          // ...and how much faster than a thumb stick they turn (on top of Sensitivity)
     rawMouse: move,        // ask for raw, un-accelerated mouse counts (best for Rexy Wheels)
     stickLabel: move ? 'Move' : 'Aim',
     ...(move ? {
@@ -125,6 +132,9 @@ export function createPlayers(o) {
     device: i === 0 ? (isTouch ? 'touch' : 'mouse') : (isTouch ? 'touch' : 'keyboard'),
     pad: i, touch: 'stick', stick: 'any', sens: 1, invX: false, invY: false, swap: false,
     pdirs: { u: 'DU', d: 'DD', l: 'DL', r: 'DR' },   // pad buttons that move (D-pad unless remapped)
+    axes: { x: null, y: null, dz: { x: 0, y: 0 } },   // stick 'axes': any two pad axes, bound by listening. Read straight (no curve): how far = how fast.
+                                                     // dz: the ± drift each axis shows at rest, set by Null drift, and ignored
+    sensBy: {},                                     // Sensitivity for each device (falls back to sens)
     keys: { ...(i === 0 ? { u: 'KeyW', d: 'KeyS', l: 'KeyA', r: 'KeyD' } : { u: 'KeyI', d: 'KeyK', l: 'KeyJ', r: 'KeyL' }),
       ...Object.fromEntries(actions.map(a => [a.id, (a.keys || [])[i] || ''])) },
     pads: Object.fromEntries(actions.map(a => [a.id, Array.isArray(a.pad) ? a.pad[i] : a.pad])),
@@ -133,8 +143,9 @@ export function createPlayers(o) {
   let CFG = DEFAULT_CFG();
   try {   // saved settings, topped up with anything newer versions added
     const saved = JSON.parse(localStorage.getItem(opt.storageKey));
-    if (saved && saved.p && saved.p.length === 2) CFG.p = CFG.p.map((d, i) => ({ ...d, ...saved.p[i], keys: { ...d.keys, ...saved.p[i].keys }, pads: { ...d.pads, ...saved.p[i].pads }, mouse: { ...d.mouse, ...saved.p[i].mouse }, pdirs: { ...d.pdirs, ...saved.p[i].pdirs } }));
+    if (saved && saved.p && saved.p.length === 2) CFG.p = CFG.p.map((d, i) => ({ ...d, ...saved.p[i], keys: { ...d.keys, ...saved.p[i].keys }, pads: { ...d.pads, ...saved.p[i].pads }, mouse: { ...d.mouse, ...saved.p[i].mouse }, pdirs: { ...d.pdirs, ...saved.p[i].pdirs }, axes: { ...d.axes, ...saved.p[i].axes }, sensBy: { ...saved.p[i].sensBy } }));
     for (const c of CFG.p) if (c.device === 'touch' && !canTouch) c.device = 'keyboard';
+    for (const c of CFG.p) if (c.rexy && c.axes.x === 0 && c.axes.y === 1) { c.axes.x = opt.rexyAxes[0]; c.axes.y = opt.rexyAxes[1]; }   // kit 1.6.1 had the wrong Rexy axes
   } catch (e) {}
   const saveCfg = () => { try { localStorage.setItem(opt.storageKey, JSON.stringify(CFG)); } catch (e) {} };
   const DEVICES = () => [...(canTouch ? ['touch'] : []), 'mouse', 'keyboard', 'gamepad'];
@@ -146,6 +157,7 @@ export function createPlayers(o) {
   const devOf = i => CFG.p[i].device;
   const mousePlayer = () => [0, 1].slice(0, count()).find(i => devOf(i) === 'mouse');
   const keys = new Set(), mouseBtns = new Set(), touches = new Map();
+  let nulling = null;   // Null drift in progress: { i, t0, max: {x, y} } — measuring the bound axes while they sit still
   let binding = null, mouseLockFailed = false, mDrag = null, lastTouchT = -1e9;
   const look = [{ x: 0, y: 0 }, { x: 0, y: 0 }];          // aim built up by mouse / drag events since the last poll
   const pressQ = [new Set(), new Set()];                 // button presses since the last poll
@@ -153,6 +165,8 @@ export function createPlayers(o) {
   const stickV = [{ x: 0, y: 0 }, { x: 0, y: 0 }], stickRate = [{ x: 0, y: 0 }, { x: 0, y: 0 }], held = [0, 0];
   const padPrev = {};   // `${pad}:${input}` → held last frame, so a press only counts once
   const padPressed = (pad, b) => padVal(pad, b) && !padPrev[pad.index + ':' + resolvePad(pad, b)];
+  const devKey = c => c.device === 'gamepad' && c.rexy ? 'rexy' : c.device;   // Rexy Wheels in joystick mode are a gamepad with their own preset
+  const sensOf = c => (c.sensBy && c.sensBy[devKey(c)]) || c.sens || 1;   // this player's Sensitivity for the device they're using
   const padsFor = c => c.pad === -1 ? connectedPads() : connectedPads().filter(q => q.index === c.pad);   // -1 = any pad
 
   function refreshDevices() {
@@ -178,7 +192,8 @@ export function createPlayers(o) {
     const c = CFG.p[i], k = c.keys;
     const tAct = actions.filter(a => a.touch);
     if (c.device === 'touch') return join(c.touch === 'drag' ? '👆 drag to ' + opt.stickLabel.toLowerCase() : '🕹️ stick ' + opt.stickLabel.toLowerCase() + 's', ...tAct.map(a => `<kbd>${a.touch}</kbd>${a.latch ? ' on/off' : ''}`));
-    if (c.device === 'gamepad') return join(`🎮 ${c.pad === -1 ? 'any pad' : 'pad ' + (c.pad + 1)}${{ left: ' L stick', right: ' R stick', buttons: ' buttons', any: '' }[c.stick] || ''}`, ...actions.map(a => `<kbd>${padName(c.pads[a.id])}</kbd> ${a.label.toLowerCase()}`));
+    if (c.device === 'gamepad' && c.rexy) return join('🎡 Rexy Wheels', ...actions.map(a => `<kbd>Btn ${c.pads[a.id]}</kbd> ${a.label.toLowerCase()}`));
+    if (c.device === 'gamepad') return join(`🎮 ${c.pad === -1 ? 'any pad' : 'pad ' + (c.pad + 1)}${{ left: ' L stick', right: ' R stick', buttons: ' buttons', axes: ' axes', any: '' }[c.stick] || ''}`, ...actions.map(a => `<kbd>${padName(c.pads[a.id])}</kbd> ${a.label.toLowerCase()}`));
     const aim = c.device === 'mouse' ? '🖱️ ' + opt.stickLabel.toLowerCase() : ['u', 'l', 'd', 'r'].map(n => `<kbd>${keyName(k[n])}</kbd>`).join('') + ' ' + opt.stickLabel.toLowerCase();
     return join(aim, ...actions.map(a => {
       const m = c.device === 'mouse' && c.mouse[a.id] != null ? MOUSE_NAMES[c.mouse[a.id]].replace(' click', '-click').replace('Left-click', 'click').toLowerCase() + ' / ' : '';
@@ -190,6 +205,7 @@ export function createPlayers(o) {
     const c = CFG.p[0];
     const L = opt.stickLabel.toLowerCase(), list = a => a.filter(Boolean).join(', ');
     if (c.device === 'touch') return list([`Thumb stick (or drag) to ${L}`, ...actions.filter(a => a.touch).map(a => `<b>${a.touch}</b> to ${a.verb || a.label.toLowerCase()}`)]) + '. Gamepads and mice work too — see Controls.';
+    if (c.device === 'gamepad' && c.rexy) return list([`Rexy Wheels to ${L}`, ...actions.map(a => `<b>button ${c.pads[a.id]}</b> to ${a.verb || a.label.toLowerCase()}`)]) + '.';
     if (c.device === 'gamepad') return list([`Stick to ${L}`, ...actions.map(a => `<b>${padName(c.pads[a.id])}</b> to ${a.verb || a.label.toLowerCase()}`), '<b>Start</b> to pause']) + '.';
     if (c.device === 'mouse') return list([`${opt.mouseWord || 'Mouse'} to ${L}`, ...actions.map(a => {
       const m = c.mouse[a.id] != null ? `<b>${MOUSE_NAMES[c.mouse[a.id]].replace('Left click', 'click').replace(' click', '-click').toLowerCase()}</b> or ` : '';
@@ -396,8 +412,30 @@ export function createPlayers(o) {
     const out = [];
     const pads = connectedPads();
     document.body.classList.toggle('rxp-playing', state === 'play');   // touch controls + pause button only show in play
+    if (nulling && state === 'controls') {   // Null drift: watch the bound axes for a second and keep the biggest wobble
+      const c = CFG.p[nulling.i];
+      for (const pad of padsFor(c)) for (const n of ['x', 'y']) { const k = c.axes[n]; if (k != null) nulling.max[n] = Math.max(nulling.max[n], Math.abs(pad.axes[k] || 0)); }
+      if (performance.now() - nulling.t0 > 1000) {
+        const band = v => Math.min(0.5, Math.round((v * 1.25 + 0.002) * 1000) / 1000);   // a little margin over what it did at rest
+        c.axes.dz = { x: band(nulling.max.x), y: band(nulling.max.y) };
+        nulling = null; saveCfg(); controlsMenu();
+      }
+    }
+    if (state === 'controls') for (const pad of pads) {   // live readout, so you can see which axis a wheel or stick moves
+      const el = card.querySelector(`.rxp-live[data-p="${pad.index}"]`); if (!el) continue;
+      const down = pad.buttons.map((x, k) => x.pressed ? k : -1).filter(k => k >= 0);
+      el.textContent = 'axes ' + pad.axes.map((v, k) => k + ':' + v.toFixed(2)).join('  ') + (down.length ? '   buttons ' + down.join(' ') : '');
+    }
     // remapping: catch a pad button / trigger
     for (const pad of pads) {
+      if (binding && binding.group === 'axes' && (CFG.p[binding.i].pad === -1 || pad.index === CFG.p[binding.i].pad)) {
+        // listening for an axis: whichever axis has moved furthest from where it sat when the button was clicked
+        // (turn a Rexy Wheel, push a stick). Buttons don't count here.
+        const rest = (binding.rest || {})[pad.index] || pad.axes.map(() => 0);
+        let best = -1, bv = 0.25;
+        pad.axes.forEach((v, k) => { let d = Math.abs(v - (rest[k] ?? 0)); if (d > 1) d = 2 - d; if (d > bv) { bv = d; best = k; } });   // d > 1: the axis wrapped round
+        if (best >= 0) { setBind(best); continue; }
+      }
       if (binding && (binding.group === 'pads' || binding.group === 'pdirs') && (CFG.p[binding.i].pad === -1 || pad.index === CFG.p[binding.i].pad)) {
         const b = pad.buttons.findIndex((x, i) => x.pressed && !padPrev[pad.index + ':' + i]);
         if (b >= 0) { setBind(b); continue; }
@@ -415,20 +453,34 @@ export function createPlayers(o) {
         if (c.device === 'gamepad') {
           let st = [0, 0], bx = 0, by = 0;   // the stick that's pushed furthest, and the direction buttons, across the pad(s) this player uses
           for (const pad of padsFor(c)) {
-            for (const which of c.stick === 'any' ? ['left', 'right'] : c.stick === 'buttons' ? [] : [c.stick]) {
+            for (const which of c.stick === 'any' ? ['left', 'right'] : c.stick === 'buttons' || c.stick === 'axes' ? [] : [c.stick]) {
               const [ax, ay] = stickAxes(pad, which), v = [pad.axes[ax] || 0, pad.axes[ay] || 0];
               if (Math.hypot(...v) > Math.hypot(...st)) st = v;
             }
             if (c.stick !== 'right') {   // the D-pad sits on the left half of the pad, so it counts with the left stick too
-              const d = c.pdirs;
-              bx = bx || (padVal(pad, d.r) ? 1 : 0) - (padVal(pad, d.l) ? 1 : 0);
-              by = by || (padVal(pad, d.d) ? 1 : 0) - (padVal(pad, d.u) ? 1 : 0);
+              // a direction on an axis the player has bound (some pads put the D-pad on axes 6/7) belongs to the axis instead
+              const bound = b => { const r = resolvePad(pad, b), m = /^a(\d+)/.exec(typeof r === 'string' ? r : ''); return c.stick === 'axes' && m && (+m[1] === c.axes.x || +m[1] === c.axes.y); };
+              const dv = b => !bound(b) && padVal(pad, b) ? 1 : 0, d = c.pdirs;
+              bx = bx || dv(d.r) - dv(d.l);
+              by = by || dv(d.d) - dv(d.u);
             }
             for (const a of actions) { if (padPressed(pad, c.pads[a.id])) pressed[a.id] = true; if (padVal(pad, c.pads[a.id])) hold[a.id] = true; value[a.id] = Math.max(value[a.id] || 0, padAnalog(pad, c.pads[a.id])); }
             if (padPressed(pad, 'START')) setTimeout(pause, 0);
           }
-          stick.x = deadzone(st[0]); stick.y = deadzone(st[1]);
-          aim.x += stick.x * opt.lookSpeed * dt; aim.y += stick.y * opt.lookSpeed * dt;
+          if (c.stick === 'axes') {   // two axes the player bound (e.g. Rexy Wheels in joystick mode): read straight, minus the measured drift
+            const dz = c.axes.dz || {}, clean = (v, b = 0) => Math.abs(v) <= b ? 0 : Math.sign(v) * (Math.abs(v) - b) / (1 - b);   // no jump past the band
+            let wv = [0, 0];
+            for (const pad of padsFor(c)) {
+              const v = ['x', 'y'].map(n => { const k = c.axes[n]; return k == null ? 0 : clean(Math.max(-1, Math.min(1, pad.axes[k] || 0)), dz[n]); });
+              if (Math.hypot(...v) > Math.hypot(...wv)) wv = v;
+            }
+            const k = c.rexy ? opt.rexySpeed : 1;
+            stick.x = wv[0]; stick.y = wv[1];
+            aim.x += wv[0] * k * opt.lookSpeed * dt; aim.y += wv[1] * k * opt.lookSpeed * dt;
+          } else {
+            stick.x = deadzone(st[0]); stick.y = deadzone(st[1]);
+            aim.x += stick.x * opt.lookSpeed * dt; aim.y += stick.y * opt.lookSpeed * dt;
+          }
           // direction buttons (D-pad by default) behave like keys: slow at first for fine control, then build up
           held[i] = (bx || by) ? held[i] + dt : 0;
           if (bx || by) {
@@ -460,7 +512,7 @@ export function createPlayers(o) {
         }
         for (const id in pressed) hold[id] = true;
         if (c.device !== 'gamepad') for (const a of actions) value[a.id] = hold[a.id] ? 1 : 0;   // keys, mouse, touch: on or off (pads keep how far they're pulled)
-        const k = c.sens || 1; aim.x *= k; aim.y *= k;
+        const k = sensOf(c); aim.x *= k; aim.y *= k;
         for (const v of [aim, stick]) {
           if (c.swap) [v.x, v.y] = [v.y, v.x];
           if (c.invX) v.x = -v.x;
@@ -492,10 +544,10 @@ export function createPlayers(o) {
     if (back) ctlBack = back;
     setState('controls');
     const pads = connectedPads();
-    const devBtns = i => DEVICES().map(d => `<button class="seg ${CFG.p[i].device === d ? 'on' : ''}" data-a="dev" data-i="${i}" data-v="${d}">${DEV_LABEL[d]}</button>`).join('');
+    const devBtns = i => [...DEVICES(), 'rexy'].map(d => `<button class="seg ${devKey(CFG.p[i]) === d ? 'on' : ''}" data-a="dev" data-i="${i}" data-v="${d}">${DEV_LABEL[d]}</button>`).join('');
     const cell = (i, group, name, label) => {
       const on = binding && binding.i === i && binding.group === group && binding.name === name;
-      return `<button class="bind ${on ? 'listen' : ''}" data-a="bind" data-i="${i}" data-g="${group}" data-n="${name}">${on ? (group === 'keys' ? 'press a key…' : group === 'mouse' ? 'click a button…' : 'press a button…') : label}</button>`;
+      return `<button class="bind ${on ? 'listen' : ''}" data-a="bind" data-i="${i}" data-g="${group}" data-n="${name}">${on ? (group === 'keys' ? 'press a key…' : group === 'mouse' ? 'click a button…' : group === 'axes' ? 'listening… turn the wheel / move the stick' : 'press a button…') : label}</button>`;
     };
     const L = opt.stickLabel;
     const rows = i => {
@@ -505,9 +557,14 @@ export function createPlayers(o) {
       if (c.device === 'gamepad') {
         const opts = `<option value="-1" ${c.pad === -1 ? 'selected' : ''}>Any pad</option>` + pads.map(p => `<option value="${p.index}" ${p.index === c.pad ? 'selected' : ''}>Pad ${p.index + 1} · ${p.id.slice(0, 22)}</option>`).join('');
         return r('Gamepad', `<select data-a="pad" data-i="${i}">${opts}</select>`)
-          + r(L, ['left', 'right', 'buttons', 'any'].map(s => `<button class="seg sm ${c.stick === s ? 'on' : ''}" data-a="stick" data-i="${i}" data-v="${s}">${{ left: 'L stick', right: 'R stick', buttons: 'Buttons', any: 'Any' }[s]}</button>`).join(''))
+          + r(L, ['left', 'right', 'buttons', 'axes', 'any'].map(s => `<button class="seg sm ${c.stick === s ? 'on' : ''}" data-a="stick" data-i="${i}" data-v="${s}">${{ left: 'L stick', right: 'R stick', buttons: 'Buttons', axes: 'Bound axes', any: 'Any' }[s]}</button>`).join(''))
+          // any two axes, bound by listening: click, then turn the wheel (or move the stick) for that direction
+          + r(`${L} ↔ axis`, cell(i, 'axes', 'x', c.axes.x == null ? 'click, then turn' : 'Axis ' + c.axes.x))
+          + r(`${L} ↕ axis`, cell(i, 'axes', 'y', c.axes.y == null ? 'click, then turn' : 'Axis ' + c.axes.y))
+          // Null drift: some controllers (Rexy Wheels) read a hair off zero at rest. Measure it with the wheels still, then ignore that much
+          + (c.stick === 'axes' ? r('Null drift', `<button class="bind ${nulling && nulling.i === i ? 'listen' : ''}" data-a="null" data-i="${i}">${nulling && nulling.i === i ? 'keep it still…' : '⊘ Null drift'}</button> <small>±${(c.axes.dz?.x ?? 0).toFixed(3)} / ±${(c.axes.dz?.y ?? 0).toFixed(3)}</small>`) : '')
           + (c.stick !== 'right' ? [['u', 'up'], ['d', 'down'], ['l', 'left'], ['r', 'right']].map(([n, t]) => r(`${L} ${t} (button)`, cell(i, 'pdirs', n, padName(c.pdirs[n])))).join('') : '')
-          + actions.map(a => r(a.label, cell(i, 'pads', a.id, padName(c.pads[a.id])))).join('');
+          + actions.map(a => r(a.label, cell(i, 'pads', a.id, c.rexy && typeof c.pads[a.id] === 'number' ? 'Button ' + c.pads[a.id] : padName(c.pads[a.id])))).join('');
       }
       let h = '';
       if (c.device === 'mouse') h += r(L, 'Mouse') + actions.filter(a => c.mouse[a.id] != null).map(a => r(a.label + ' (mouse)', cell(i, 'mouse', a.id, MOUSE_NAMES[c.mouse[a.id]]))).join('');
@@ -517,20 +574,21 @@ export function createPlayers(o) {
     };
     // turn the movement round for any device: e.g. a Rexy Wheel fitted the other way, or upside-down aiming
     const moveRow = i => `<tr><td>Movement</td><td>${[['invX', '↔ Flip'], ['invY', '↕ Flip'], ['swap', '⤡ Swap']].map(([k, t]) => `<button class="seg sm ${CFG.p[i][k] ? 'on' : ''}" data-a="mv" data-i="${i}" data-v="${k}">${t}</button>`).join(' ')}</td></tr>`;
-    const sensRow = i => !opt.sensitivity ? '' : `<tr><td>Sensitivity</td><td><button class="seg sm" data-a="sens" data-i="${i}" data-v="-1">−</button> <b class="sensv">${(CFG.p[i].sens || 1).toFixed(2)}</b> <button class="seg sm" data-a="sens" data-i="${i}" data-v="1">+</button></td></tr>`;
+    const sensRow = i => !opt.sensitivity ? '' : `<tr><td>Sensitivity <small>(${DEV_LABEL[devKey(CFG.p[i])].split(' ').slice(1).join(' ').replace(' (joystick)', '')})</small></td><td><button class="seg sm" data-a="sens" data-i="${i}" data-v="-1">−</button> <b class="sensv">${sensOf(CFG.p[i]).toFixed(2)}</b> <button class="seg sm" data-a="sens" data-i="${i}" data-v="1">+</button></td></tr>`;
     const col = i => `<div class="ctlcol"><div class="ctlhead"><span class="p${i + 1}">P${i + 1}</span>${i ? ' <small>(2-player games)</small>' : ''}</div>
       <div class="segs">${devBtns(i)}</div><table>${rows(i)}${sensRow(i)}${moveRow(i)}</table></div>`;
-    const seen = pads.length ? pads.map(p => `Pad ${p.index + 1}: ${p.id.slice(0, 40)} <small>(${layoutOf(p)} layout)</small>`).join('<br>')
+    const seen = pads.length ? pads.map(p => `Pad ${p.index + 1}: ${p.id.slice(0, 40)} <small>(${layoutOf(p)} layout)</small><br><small class="rxp-live" data-p="${p.index}"></small>`).join('<br>')
       : '<span class="warn">none yet — press any button on your pad. On Steam Deck desktop mode, Steam may be turning the controls into mouse + keyboard instead.</span>';
     const oneSharedPad = maxP === 2 && twinStickPad();   // the shared preset only shows when a twin-stick pad is connected
-    card.innerHTML = `<h2>Controls</h2>
+    card.innerHTML = `<h2>Controls <small style="font-size:11px;opacity:.5">kit ${KIT_VERSION}</small></h2>
       ${ctlNote ? `<div class="ctlnote">${ctlNote}</div>` : ''}
       <div class="rxp-keys keys padsSeen">🎮 <b>Gamepads seen:</b> ${seen}</div>
       <div class="ctl">${col(0)}${maxP === 2 ? col(1) : ''}</div>
       ${opt.controlsExtra ? opt.controlsExtra() : ''}
       <div class="rxp-modes modes">${oneSharedPad ? '<button class="ghost" data-a="shared">🎮 One pad, two players</button>' : ''}<button class="ghost" data-a="reset">Reset</button><button data-a="done">Done</button></div>
       ${oneSharedPad ? `<div class="rxp-keys keys"><b>One pad, two players</b> (e.g. Steam Deck): ${sharedText()}.` : '<div class="rxp-keys keys">'}
-        If a trigger doesn't respond, click its button above and pull the trigger to set it.</div>
+        If a trigger doesn't respond, click its button above and pull the trigger to set it.
+        For a <b>Rexy Wheel in joystick mode</b> (or any unusual controller), pick 🎮 Pad, click <b>${L} ↔ axis</b> and turn the wheel, then the same for ↕.</div>
       <div class="rxp-keys keys">Click a button, then press the new key, mouse button or pad button. <kbd>Esc</kbd> cancels.
         On a phone or tablet, a mouse that can't lock its cursor drags to aim and clicks to fire.</div>
       <div class="rxp-keys keys rexy">With <b>Rexy devices</b> use mouse mode for 1 player and joystick mode for 2 player games.</div>`;
@@ -541,34 +599,45 @@ export function createPlayers(o) {
     const { i, group, name } = binding, c = CFG.p[i];
     if (group === 'keys') for (const o of CFG.p) for (const k in o.keys) if (o.keys[k] === v) o.keys[k] = '';   // a key does one job
     c[group][name] = v;
+    if (group === 'axes') c.stick = 'axes';   // binding an axis switches this player over to it
     binding = null; saveCfg(); controlsMenu();
   }
   card.addEventListener('click', e => {
     if (state !== 'controls') return;
     const b = e.target.closest('[data-a]'); if (!b) return;
     const i = +b.dataset.i, a = b.dataset.a;
-    if (a === 'dev') {
-      const d = b.dataset.v; CFG.p[i].device = d;
+    if (a === 'dev' && b.dataset.v === 'rexy') {   // 🎡 Rexy Wheels in joystick mode: the whole setup in one click
+      const c = CFG.p[i], ps = connectedPads(), [ax, ay] = opt.rexyAxes, d = DEFAULT_CFG().p[i];
+      const pad = ps.length ? ps[Math.min(i, ps.length - 1)].index : (maxP === 2 ? i : -1);
+      Object.assign(c, { device: 'gamepad', rexy: true, pad, stick: 'axes', axes: { x: ax, y: ay, dz: (c.axes && c.axes.dz) || { x: 0, y: 0 } },
+        pads: { ...d.pads, ...Object.fromEntries(actions.slice(0, opt.rexyButtons.length).map((x, k) => [x.id, opt.rexyButtons[k]])) } });
+    }
+    else if (a === 'dev') {
+      const d = b.dataset.v;
+      if (CFG.p[i].rexy) { const dd = DEFAULT_CFG().p[i]; Object.assign(CFG.p[i], { rexy: false, stick: dd.stick, pads: dd.pads }); }   // leaving the Rexy preset: back to a normal pad
+      CFG.p[i].device = d;
       if (d === 'mouse') { const o = CFG.p[1 - i]; if (o.device === 'mouse') o.device = canTouch ? 'touch' : 'keyboard'; }   // one mouse, one player
       if (d === 'gamepad') { const ps = connectedPads(); if (CFG.p[i].pad !== -1 && ps.length && !ps.some(p => p.index === CFG.p[i].pad)) CFG.p[i].pad = ps[Math.min(i, ps.length - 1)].index; }
     }
     else if (a === 'stick') CFG.p[i].stick = b.dataset.v;
     else if (a === 'tmode') CFG.p[i].touch = b.dataset.v;
     else if (a === 'mv') CFG.p[i][b.dataset.v] = !CFG.p[i][b.dataset.v];
-    else if (a === 'sens') { const SENS = [0.25, 0.35, 0.5, 0.7, 0.85, 1, 1.25, 1.5, 2, 2.5, 3], cur = CFG.p[i].sens || 1;
+    else if (a === 'sens') {   // each device keeps its own: a mouse, a pad and the keys rarely want the same
+      const c = CFG.p[i], SENS = [0.1, 0.15, 0.25, 0.35, 0.5, 0.7, 0.85, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5], cur = sensOf(c);
       let k = SENS.findIndex(v => v >= cur - 1e-6); if (k < 0) k = SENS.length - 1;
-      CFG.p[i].sens = SENS[Math.max(0, Math.min(SENS.length - 1, k + +b.dataset.v))]; }
+      c.sensBy = { ...c.sensBy, [c.device]: SENS[Math.max(0, Math.min(SENS.length - 1, k + +b.dataset.v))] }; }
     else if (a === 'bind') {
       binding = { i, group: b.dataset.g, name: b.dataset.n }; e.stopPropagation();
       binding.rest = {}; for (const q of connectedPads()) binding.rest[q.index] = [...q.axes];   // where each pad's axes sit at rest
     }
     else if (a === 'shared') {   // one gamepad, two players: left half of the pad is P1, right half is P2
-      Object.assign(CFG.p[0], { device: 'gamepad', pad: -1, stick: 'left', pads: Object.fromEntries(actions.map(x => [x.id, x.shared[0]])) });
-      Object.assign(CFG.p[1], { device: 'gamepad', pad: -1, stick: 'right', pads: Object.fromEntries(actions.map(x => [x.id, x.shared[1]])) });
+      Object.assign(CFG.p[0], { device: 'gamepad', rexy: false, pad: -1, stick: 'left', pads: Object.fromEntries(actions.map(x => [x.id, x.shared[0]])) });
+      Object.assign(CFG.p[1], { device: 'gamepad', rexy: false, pad: -1, stick: 'right', pads: Object.fromEntries(actions.map(x => [x.id, x.shared[1]])) });
       ctlNote = '✓ Set: ' + sharedText().replace(/<\/?kbd>/g, '') + ', on whichever pad is connected.';
     }
     else if (a === 'reset') CFG = DEFAULT_CFG();
-    else if (a === 'done') { binding = null; ctlNote = ''; saveCfg(); refreshDevices(); if (ctlBack === 'pause') { setState('play'); pause(); } else menu(); return; }
+    else if (a === 'null') { nulling = { i, t0: performance.now(), max: { x: 0, y: 0 } }; }
+    else if (a === 'done') { binding = null; nulling = null; ctlNote = ''; saveCfg(); refreshDevices(); if (ctlBack === 'pause') { setState('play'); pause(); } else menu(); return; }
     else if (opt.onControls) { opt.onControls(a, b); }   // the game's own rows (e.g. a Graphics row)
     saveCfg(); refreshDevices(); controlsMenu();
     if (a === 'shared') card.scrollTop = 0;   // show the confirmation and both players' new settings
