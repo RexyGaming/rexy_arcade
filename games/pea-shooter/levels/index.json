@@ -1,1 +1,4 @@
-[]
+[
+  { "id": "bedroom", "name": "Teen Bedroom" },
+  { "id": "ruby", "name": "Ruby's Room" }
+]

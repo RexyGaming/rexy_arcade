@@ -1442,7 +1442,7 @@ function spawn(d) {
   scene.add(f.g);
   const it = { body, g: f.g, name: f.name, pts: f.pts || 100, mass: f.mass, bonus: !!d.bonus, magnet: isMag, knocked: false, claimed: false,
     optional: !!d.optional || !!f.course, course: !!f.course, fruit: ['apple', 'orange', 'banana'].includes(d.t), brk: f.brk, flakes: f.flakes, metal: !!f.metal, gone: false };
-  it.def = d; it.base = f.base; it.fixed = fixed; it.fixedDefault = !!f.fixed; it.ends = f.ends;   // ends: where toy track joins up (editor snapping)
+  it.hit = f.hit; it.def = d; it.base = f.base; it.fixed = fixed; it.fixedDefault = !!f.fixed; it.ends = f.ends;   // ends: where toy track joins up (editor snapping)
   body.item = it;
   body.addEventListener('collide', e => onItemCollide(it, e));
   if (it.bonus) { it.spr = new THREE.Sprite(sparkMat); it.spr.scale.setScalar(0.16); scene.add(it.spr); }
@@ -1481,6 +1481,15 @@ function shoot(pl) {
   cam.position.copy(pl.eye); cam.rotation.set(pl.pitch, pl.yaw, 0); cam.updateMatrixWorld();
   const dir = cam.getWorldDirection(new THREE.Vector3());
   const start = cam.localToWorld(new THREE.Vector3(0, -0.04, -0.45));
+  // close up, the muzzle sitting a little under the eye would make peas land short of the crosshair (things on the
+  // picnic table): aim them at whatever the crosshair is on. Further away the difference is nothing, so leave it.
+  {
+    const e = cam.position; aimFrom.set(e.x, e.y, e.z); aimTo.set(e.x + dir.x * 3, e.y + dir.y * 3, e.z + dir.z * 3);
+    aimRay.reset(); world.raycastClosest(aimFrom, aimTo, RAY_OPTS, aimRay);
+    if (aimRay.hasHit && aimRay.distance < 0.65) {   // right in front of the barrel: start the pea further back, straight down the crosshair
+      const k = Math.max(0.12, aimRay.distance - 0.12); start.set(e.x + dir.x * k, e.y + dir.y * k, e.z + dir.z * k);
+    } else if (aimRay.hasHit) dir.set(aimRay.hitPointWorld.x - start.x, aimRay.hitPointWorld.y - start.y, aimRay.hitPointWorld.z - start.z).normalize();
+  }
   const body = new CANNON.Body({ mass: P.mass, material: mPea, shape: new CANNON.Sphere(P.r), linearDamping: 0.01, angularDamping: 0.3,
     allowSleep: true, sleepSpeedLimit: 0.2, sleepTimeLimit: 0.4, collisionFilterGroup: G_PEA });
   body.position.set(start.x, start.y, start.z);
@@ -1569,6 +1578,7 @@ function secret(key, pts, text) {
 // to hit something, resolve the impact ourselves.
 const _ray = new CANNON.RaycastResult(), _from = new CANNON.Vec3(), _to = new CANNON.Vec3();
 const RAY_OPTS = { collisionFilterMask: G_STATIC, skipBackfaces: true };
+const aimRay = new CANNON.RaycastResult(), aimFrom = new CANNON.Vec3(), aimTo = new CANNON.Vec3();   // shoot(): what the crosshair is on, close up
 function preStep() {
   for (const p of peas) {
     const b = p.body; if (!b.world) continue;
@@ -1581,7 +1591,7 @@ function preStep() {
     actor = p.owner;
     if (!b.marked) { b.marked = true; splat(bd, pt, n, p.kind, p.owner); }
     let bounce = false;
-    if (bd.item) { peaHitsItem(p, bd.item, pt, P); bounce = true; }
+    if (bd.item) { peaHitsItem(p, bd.item, pt, P); if (bd.item.hit) bd.item.hit(bd.item, p, pt, P); bounce = true; }   // hit: a room prop's own reaction (paint pots, slime…)
     else if (bd.onPea) bounce = bd.onPea(p, pt, n, P) !== false;
     if (bounce) bouncePea(p, pt, n, P);
   }
@@ -2489,7 +2499,7 @@ const RX = {
   spawn, get items() { return items; }, get level() { return level; },
   secret, award, banner, explode, addDebris, sfx, floatText, get shake() { return shake; }, set shake(v) { shake = v; },
   // effects + helpers rooms can use for their own puzzles
-  dmat, geoShard, geoBall, geoGrain, puff, spark, flash, puddle, shatter, knock, rnd, surfaceAt, inBox, PEA, FROZEN, players, hideClappy,
+  dmat, geoShard, geoBall, geoGrain, puff, spark, flash, puddle, shatter, knock, rnd, surfaceAt, inBox, PEA, FROZEN, players, hideClappy, renderPod,
   get actor() { return actor; }, set actor(v) { actor = v; }, get state() { return state; },
 };
 const LEVEL_LIST = [{ id: 'kitchen', name: LEVELS[0].name }];
