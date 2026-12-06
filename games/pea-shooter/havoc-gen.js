@@ -288,12 +288,17 @@ export function generate(env, P) {
       const pc = tryPiece(cur, { kind: 'line', len: 0.15, slope }, k, route); if (!pc) break;
       commit(route, pc); cur = pc.end;
     }
-    // the end of the line must be held up too (it isn't held from the far side)
-    while (route.pieces.length && route.pts[route.pts.length - 1].gap > HELD) {
+    // the route must end on flat track (for the finish arch) that's held up (nothing holds it from the far side):
+    // back up until it does
+    while (route.pieces.length) {
+      const last = route.pieces[route.pieces.length - 1];
+      if (Math.abs(last.end.slope) > 1e-6) { uncommit(route); continue; }
+      if (route.pts[route.pts.length - 1].gap <= HELD) break;
       const sup = trySupport(route.pts, route.pts.length - 1, k);
-      if (sup) { route.pieces[route.pieces.length - 1].sups.push(sup); supports.push(sup.rec); break; }
-      uncommit(route); cur = stateAt();
+      if (sup) { last.sups.push(sup); supports.push(sup.rec); break; }
+      uncommit(route);
     }
+    cur = stateAt();
     if (!route.pieces.length) { delPts(route.pts); starts.pop(); return null; }
     route.length = cur.s;
     return route;

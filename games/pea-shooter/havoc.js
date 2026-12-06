@@ -143,6 +143,9 @@ export function analyse(X, maxSpan = DEFAULT_SPAN) {
 
 const spanOf = X => X.level?.havoc?.maxSpan ?? DEFAULT_SPAN;
 
+// stop two bodies touching each other (a constraint with no force: cannon then skips contacts between them)
+function noCollide(X, a, b) { const c = new CANNON.Constraint(a, b, { collideConnected: false }); c.update = () => {}; X.world.addConstraint(c); }
+
 function makeLoose(it, mass) {
   const b = it.body;
   b.type = CANNON.Body.DYNAMIC; b.mass = mass; b.updateMassProperties(); b.allowSleep = true; b.wakeUp();
@@ -160,8 +163,8 @@ export function hitSupport(X, it, p) {
   it.out = true;
   makeLoose(it, Math.min(it.mass || 1, 2));
   const v = p.body.velocity, sp = Math.hypot(v.x, v.z) || 1;
-  it.body.velocity.set(v.x / sp * 1.6, 0.7, v.z / sp * 1.6);
-  it.body.angularVelocity.set(Math.random() * 4 - 2, Math.random() * 2 - 1, Math.random() * 4 - 2);
+  it.body.velocity.set(v.x / sp * 2.2, 1.0, v.z / sp * 2.2);
+  it.body.angularVelocity.set(v.z / sp * 6 + Math.random() - 0.5, Math.random() * 2 - 1, -v.x / sp * 6 + Math.random() - 0.5);   // topples away from the shot
   X.sfx?.crash?.(1);
   if (!held.size) return;
   // what's left holding up the track it was under?
@@ -176,14 +179,25 @@ export function hitSupport(X, it, p) {
     let n = 0; for (const pc of over) if (!restsOn.has(pc)) { fall.add(pc); n++; }
     if (!n) for (const pc of over) fall.add(pc);
   }
-  if (fall.size) collapse(X, fall, after);
+  if (fall.size) {
+    for (const pc of fall) noCollide(X, it.body, pc.body);   // what's knocked out no longer holds that track up, wherever it lands
+    collapse(X, fall, after, it.body.position);
+  }
 }
 
-// The pieces in `fall` drop, hinged to each other and to the track either side (joined track never breaks).
-function collapse(X, fall, A) {
+// The pieces in `fall` drop, still clipped to each other. A section held at both ends can't fall (it's taut), so it
+// stays clipped on at the end furthest from the support that went, and swings down from there like a drawbridge.
+function collapse(X, fall, A, from) {
   for (const it of fall) { it.collapsed = true; makeLoose(it, it.mass || 0.03); }
+  const anchors = A.joints.filter(j => fall.has(j.a) !== fall.has(j.b));   // joints to track that stays put
+  const far = j => { const e = toWorld(fall.has(j.a) ? j.b : j.a, (fall.has(j.a) ? j.b : j.a).ends[fall.has(j.a) ? j.eb : j.ea]); return Math.hypot(e.x - from.x, e.z - from.z); };
+  const keep = anchors.length ? anchors.reduce((a, b) => far(b) > far(a) ? b : a) : null;
   for (const j of A.joints) {
     if (!fall.has(j.a) && !fall.has(j.b)) continue;
+    if (anchors.includes(j) && j !== keep) {   // this end lets go and drops
+      noCollide(X, j.a.body, j.b.body);   // so the end doesn't rest on the overlap where they were joined
+      continue;
+    }
     const pv = (it, e) => { const q = it.ends[e]; return new CANNON.Vec3(q[0], q[1] - LIFT - (it.base || 0), q[2]); };
     const c = new CANNON.PointToPointConstraint(j.a.body, pv(j.a, j.ea), j.b.body, pv(j.b, j.eb));
     c.collideConnected = false;
