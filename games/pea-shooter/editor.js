@@ -51,6 +51,7 @@ export default function startEditor(E) {
   ui.innerHTML = `
     <div class="bar"><b id="edTitle"></b>
       <span id="edSaved" style="font-size:12px;opacity:.8"></span>
+      <select id="edLevel" title="Open another room in the editor" style="font:600 13px Fredoka,sans-serif;border-radius:8px;padding:5px;border:0"><option>🏠 Room…</option></select>
       <button class="go" data-a="play">▶ Play test</button>
       <button data-a="drop">🧪 Drop test</button>
       <button data-a="undo">↶ Undo</button>
@@ -90,7 +91,7 @@ export default function startEditor(E) {
   };
   function exportLevel() {
     const out = { name: L.name, room: L.room || 'kitchen', peas: L.peas, time: L.time };
-    for (const k of ['floorLine', 'top', 'gunY']) if (L[k] != null) out[k] = L[k];
+    for (const k of ['floorLine', 'top', 'gunY', 'havoc']) if (L[k] != null) out[k] = L[k];   // havoc: the Havoc generator's settings (havoc-gen.js)
     if (L.guns) out.guns = L.guns;
     out.platforms = L.platforms.map(P => { const o = {}; for (const k of Object.keys(P)) o[k] = typeof P[k] === 'number' ? r3(P[k]) : P[k]; return o; });
     out.items = L.items.map(clean);
@@ -99,7 +100,9 @@ export default function startEditor(E) {
   // ---- draft autosave + undo
   const undo = [];
   let saveT;
+  const changeHooks = [];   // e.g. the Havoc generator's "Show supports" view redraws after every change
   function changed(noUndo) {
+    for (const f of changeHooks) f();
     if (!noUndo) { undo.push(lastSnap); if (undo.length > 60) undo.shift(); lastSnap = JSON.stringify(exportLevel()); }
     clearTimeout(saveT);
     saveT = setTimeout(() => {
@@ -110,7 +113,7 @@ export default function startEditor(E) {
   let lastSnap = JSON.stringify(exportLevel());
   function restore(json) {
     const d = JSON.parse(json);
-    for (const k of ['name', 'peas', 'time', 'floorLine', 'top', 'gunY', 'guns']) { if (d[k] === undefined) delete L[k]; else L[k] = d[k]; }
+    for (const k of ['name', 'peas', 'time', 'floorLine', 'top', 'gunY', 'guns', 'havoc']) { if (d[k] === undefined) delete L[k]; else L[k] = d[k]; }
     L.platforms = d.platforms || []; L.items = d.items || [];
     respawnAll(); E.rebuildPlatforms(); buildGunMarkers(); select(null); title();
   }
@@ -354,10 +357,27 @@ export default function startEditor(E) {
   $('edHavoc').checked = havoc;
   $('edHavoc').addEventListener('change', e => {
     havoc = e.target.checked; try { localStorage.setItem('peashooter.havoc', havoc ? '1' : '0'); } catch (err) {}
+    havocBox.style.display = havoc ? '' : 'none';
     palette(); if (havoc) say('🧸 Havoc mode: the kids have built a toy motocross park. Track pieces snap together end to end.', 4500);
   });
   palette();
   $('edFind').addEventListener('input', palette);
+  // the Havoc generator (havoc-gen.js): random toy-track courses round the room, and the "Show supports" check
+  const havocBox = document.createElement('div'); havocBox.style.display = havoc ? '' : 'none';
+  $('edHavoc').closest('label').after(havocBox);
+  import('./havoc-gen.js?v=' + Date.now()).then(m => m.default({ E, L, box: havocBox, spawnDef, placeBody, tagPickables, select, changed, say,
+    onChange: f => changeHooks.push(f) })).catch(err => { console.warn(err); havocBox.textContent = 'Havoc generator failed to load'; });
+  // 🏠 Room…: open another level's room in the editor (your draft here is already saved)
+  (async () => {
+    const sel = $('edLevel'), list = [{ id: 'kitchen', name: 'Kitchen' }];
+    try { const r = await fetch('levels/index.json', { cache: 'no-cache' }); if (r.ok) list.push(...(await r.json()).filter(l => l.id !== 'kitchen')); } catch (e) {}
+    for (const id of ['bedroom', 'ruby', 'havoc-kitchen']) {   // previews that aren't on the menu yet
+      if (list.some(l => l.id === id)) continue;
+      try { const r = await fetch(`levels/${id}.json`, { cache: 'no-cache' }); if (r.ok) list.push({ id, name: (await r.json()).name || id }); } catch (e) {}
+    }
+    for (const l of list) { const o = document.createElement('option'); o.value = l.id; o.textContent = (l.id === L.id ? '✓ ' : '') + l.name; sel.appendChild(o); }
+    sel.addEventListener('change', () => { const id = sel.value; if (!list.some(l => l.id === id)) return; location.href = id === 'kitchen' ? '?edit' : `?level=${id}&edit`; });
+  })();
   $('edPal').addEventListener('click', e => {
     const t = e.target.dataset.t; if (!t) return;
     placing = placing === t ? null : t; document.body.classList.toggle('placing', !!placing); palette();

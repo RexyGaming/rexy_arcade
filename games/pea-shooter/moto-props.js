@@ -18,6 +18,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { hitSupport } from './havoc.js';
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, ...o });   // shiny toy plastic
 const shade = m => { m.castShadow = true; m.receiveShadow = true; return m; };
@@ -110,6 +111,14 @@ function book(k, x, y, z, ry, t = BOOK[1]) {
   g.add(shade(new THREE.Mesh(new THREE.BoxGeometry(BOOK[0], t, BOOK[2]), [pagesMat, cover, cover, cover, pagesMat, pagesMat])));
   return g;
 }
+// cardboard boxes (for piling on chairs): [width, depth, height]
+const SEAT = 0.45, BOXES = [[0.3, 0.3, 0.2], [0.26, 0.34, 0.15], [0.32, 0.26, 0.24], [0.28, 0.28, 0.12]];
+let cardboard = null;
+const boxMat = () => cardboard || (cardboard = canvasMat(128, 128, (x, w, h) => {
+  x.fillStyle = '#b98a55'; x.fillRect(0, 0, w, h);
+  x.fillStyle = 'rgba(90,60,25,.25)'; for (let i = 0; i < 40; i++) x.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1);
+  x.fillStyle = '#d8c79a'; x.fillRect(w * 0.44, 0, w * 0.12, h);   // parcel tape
+}, { roughness: 0.85 }));
 const panMat = std(0xb9bec4, { metalness: 0.85, roughness: 0.3 }), panIn = std(0x2b2b2b, { roughness: 0.5 }), handleMat = std(0x1d1d1d, { roughness: 0.6 });
 function pan(x, y, z, turn = 0) {   // a saucepan upside down: open side down, handle sticking out at the bottom rim
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = turn;
@@ -263,34 +272,34 @@ const MX = {
 
   // ---------------- kitchen stuff the kids have built with ----------------
   // Cereal boxes lying on their side, in a pile. o.n how many (3), o.color first box's colour
-  'mx-cereal'(o) {
+  'mx-cereal'(o, X) {
     const n = Math.max(1, Math.min(12, o.n ?? 3)), g = new THREE.Group(), shapes = [];
     for (let k = 0; k < n; k++) {
       const b = cerealBox(k + (o.pick ?? 0), o.color), tw = k % 2 ? 0.04 : -0.03;   // each one a little skew
       b.position.set(0, CEREAL[1] / 2 + k * CEREAL[1], 0); b.rotation.y = tw; g.add(b);
       shapes.push([boxShape(...CEREAL), [0, CEREAL[1] / 2 + k * CEREAL[1], 0], new CANNON.Quaternion().setFromEuler(0, tw, 0)]);
     }
-    return { g, shapes, mass: 0.35 * n, fixed: true, course: true, base: 0, name: 'Cereal boxes' };
+    return { g, shapes, mass: 0.35 * n, fixed: true, course: true, base: 0, name: 'Cereal boxes', hit: (it, p) => hitSupport(X, it, p) };
   },
   // A pile of books. o.n how many (4)
-  'mx-books'(o) {
+  'mx-books'(o, X) {
     const n = Math.max(1, Math.min(30, o.n ?? 4)), g = new THREE.Group(), shapes = [];
     for (let k = 0; k < n; k++) {
       const tw = ((k * 37) % 7 - 3) * 0.025;
       g.add(book(k + (o.pick ?? 0), 0, BOOK[1] / 2 + k * BOOK[1], 0, tw));
       shapes.push([boxShape(...BOOK), [0, BOOK[1] / 2 + k * BOOK[1], 0], new CANNON.Quaternion().setFromEuler(0, tw, 0)]);
     }
-    return { g, shapes, mass: 0.5 * n, fixed: true, course: true, base: 0, name: 'Books' };
+    return { g, shapes, mass: 0.5 * n, fixed: true, course: true, base: 0, name: 'Books', hit: (it, p) => hitSupport(X, it, p) };
   },
   // Saucepans upside down, stacked. o.n how many (1)
-  'mx-pan'(o) {
+  'mx-pan'(o, X) {
     const n = Math.max(1, Math.min(4, o.n ?? 1)), g = new THREE.Group(), shapes = [];
     for (let k = 0; k < n; k++) { g.add(pan(0, k * PAN_H, 0, k * 1.3)); shapes.push([new CANNON.Cylinder(PAN_R, PAN_R, PAN_H, 14), [0, PAN_H / 2 + k * PAN_H, 0]]); }
-    return { g, shapes, mass: 0.6 * n, fixed: true, course: true, base: 0, name: 'Upside-down pan' };
+    return { g, shapes, mass: 0.6 * n, fixed: true, course: true, base: 0, name: 'Upside-down pan', hit: (it, p) => hitSupport(X, it, p) };
   },
   // A pile the kids built to hold the track up: exactly o.h high (0.3). o.mix what it's made of:
   // 'pans' (pans topped with books), 'cereal' (cereal boxes topped with books), 'books', or 'mix' (all three)
-  'mx-stack'(o) {
+  'mx-stack'(o, X) {
     const H = Math.max(0.01, o.h ?? 0.3), mix = o.mix ?? 'mix', g = new THREE.Group(), shapes = [];
     let y = 0, k = o.pick ?? 0;
     const add = (m, size, shape) => { g.add(m); shapes.push(shape); };
@@ -306,7 +315,33 @@ const MX = {
       const t = Math.min(BOOK[1], room()), tw = ((k * 37) % 7 - 3) * 0.025;
       g.add(book(k, 0, y + t / 2, 0, tw, t)); shapes.push([boxShape(BOOK[0], t, BOOK[2]), [0, y + t / 2, 0], new CANNON.Quaternion().setFromEuler(0, tw, 0)]); y += t; k++;
     }
-    return { g, shapes, mass: 1, fixed: true, course: true, base: 0, name: 'Pile' };
+    return { g, shapes, mass: 1, fixed: true, course: true, base: 0, name: 'Pile', hit: (it, p) => hitSupport(X, it, p) };
+  },
+  // A chair dragged over with cardboard boxes piled on the seat, to hold the track up high: exactly o.h high
+  // to the top (0.7; at least the seat, 0.45). The track runs along the chair with the back beside it, on the
+  // +x side. o.color chair colour (pine)
+  'mx-chair'(o, X) {
+    const H = Math.max(SEAT, o.h ?? 0.7), g = new THREE.Group(), shapes = [], wood = std(o.color ?? 0xc89a5e, { roughness: 0.7 });
+    const S = 0.42, legW = 0.035, t = 0.03;
+    for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) part(g, shapes, legW, SEAT - t, legW, wood, x * (S / 2 - legW / 2), (SEAT - t) / 2, z * (S / 2 - legW / 2));
+    part(g, shapes, S, t, S, wood, 0, SEAT - t / 2, 0);                                   // seat
+    for (const z of [-1, 1]) part(g, null, legW, 0.45, legW, wood, S / 2 - legW / 2, SEAT + 0.225, z * (S / 2 - legW / 2));   // back posts
+    part(g, null, 0.025, 0.14, S, wood, S / 2 - legW / 2, SEAT + 0.38, 0);              // back rail
+    shapes.push([boxShape(legW, 0.45, S), [S / 2 - legW / 2, SEAT + 0.225, 0]]);         // the back, for the physics
+    // boxes on the seat, kept clear of the back; the last one cut to height, books to finish exactly
+    let y = SEAT, k = o.pick ?? 0;
+    while (H - y > 0.05) {
+      const [w, d, hNom] = BOXES[k % BOXES.length], left = H - y, h = left - hNom < 0.04 ? left : Math.min(hNom, left);
+      const tw = ((k * 29) % 5 - 2) * 0.03, m = shade(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), boxMat()));
+      m.position.set(-0.03, y + h / 2, 0); m.rotation.y = tw; g.add(m);
+      shapes.push([boxShape(w, h, d), [-0.03, y + h / 2, 0], new CANNON.Quaternion().setFromEuler(0, tw, 0)]);
+      y += h; k++;
+    }
+    while (H - y > 0.002) {
+      const th = Math.min(BOOK[1], H - y);
+      g.add(book(k, -0.03, y + th / 2, 0, 0.04, th)); shapes.push([boxShape(BOOK[0], th, BOOK[2]), [-0.03, y + th / 2, 0]]); y += th; k++;
+    }
+    return { g, shapes, mass: 4, fixed: true, course: true, base: 0, name: 'Chair with boxes', hit: (it, p) => hitSupport(X, it, p) };
   },
 
   // ---------------- toys lying about (loose to start with) ----------------
