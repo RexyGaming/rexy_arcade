@@ -5,7 +5,7 @@
 //     1 Player / 2 Players / 🎮 Controls, a key summary for each player, and credits
 //   - each player picks a device (👆 touch / 🖱️ mouse / ⌨️ keys / 🎮 pad), and every button can be remapped
 //     (saved in this browser)
-//   - "🎮 One pad, two players" (Steam Deck): P1 uses the left half of the pad, P2 the right half
+//   - "🎮 One pad, two players" (game decks only: Steam Deck, ROG Ally, Legion Go): P1 uses the left half of the pad, P2 the right half
 //   - pads are read the same way on every browser, including the raw Linux / Steam Deck layout
 //   - touch: a thumb stick (or drag to aim) plus big on-screen buttons, with each player's thumbs on their own end
 //   - split screen for 2 players, pause on Esc / Start / alt-tab / Steam overlay, gamepad menu navigation
@@ -14,7 +14,8 @@
 //  See README.md next to this file for how to use it. Copy this file into the game's folder; don't edit the copy.
 //  Fix it here in Rexy Arcade/lib/players/ and copy it again.
 // =====================================================================
-export const KIT_VERSION = '1.6.3';   // 1.6.3: Null drift: measure the bound axes at rest and ignore that much either side
+export const KIT_VERSION = '1.6.4';   // 1.6.4: "One pad, two players" only on a game deck (Steam Deck, ROG Ally, Legion Go) or with opt.sharedPad: true
+                                      // 1.6.3: Null drift: measure the bound axes at rest and ignore that much either side
                                       // 1.6.2: Rexy Wheels joystick = axes 3/4, ×3 speed; bound axes are linear with no deadband; Wheel feel removed
                                       // 1.6.1: 🎡 Rexy Wheels (joystick) preset, live axis readout in Controls, kit version shown
                                       // 1.6: bind any pad axis by listening (Rexy Wheels in joystick mode), Sensitivity for every device
@@ -65,8 +66,9 @@ export const padAnalog = (pad, b) => {   // 0..1: how far a trigger is pulled (b
 const NICE = { START: 'Start', DU: 'D-up', DD: 'D-down', DL: 'D-left', DR: 'D-right' };
 export const padName = b => { if (typeof b === 'string' && b in NAMED.standard) return NICE[b] || b; if (typeof b === 'number') return PAD_NAMES[b] || 'Btn ' + b; const m = /^a(\d+)([+-])$/.exec(b || ''); return m ? `Axis ${m[1]}${m[2]}` : '—'; };
 const connectedPads = () => (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(Boolean);
-// a pad two people can share: a Steam Deck (Valve, USB vendor 28de) or any pad with two sticks (4+ axes)
-const twinStickPad = () => connectedPads().some(p => /steam|valve|28de/i.test(p.id) || p.axes.length >= 4);
+// a game deck: a handheld whose built-in pad two people can share (Steam Deck: Valve, USB vendor 28de; ROG Ally: ASUS
+// 0b05; Legion Go: Lenovo 17ef; or running on SteamOS). Ordinary pads don't count: each player has their own.
+const deckPad = () => /steamos|steamdeck/i.test(navigator.userAgent) || connectedPads().some(p => /steam|valve|28de|rog ally|0b05|legion|17ef/i.test(p.id));
 const deadzone = v => Math.abs(v) < 0.15 ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - 0.15) / 0.85, 1.6);
 
 // =====================================================================
@@ -86,6 +88,7 @@ export function createPlayers(o) {
     rexyAxes: [3, 4],      // 🎡 Rexy Wheels in joystick mode: pan wheel, tilt wheel
     rexyButtons: [0, 2],   // ...and the joystick buttons for the game's 1st and 2nd actions (fire, aim/zoom)
     rexySpeed: 3,          // ...and how much faster than a thumb stick they turn (on top of Sensitivity)
+    sharedPad: 'auto',     // the One pad, two players button: 'auto' = only on a game deck; true = always; false = never
     rawMouse: move,        // ask for raw, un-accelerated mouse counts (best for Rexy Wheels)
     stickLabel: move ? 'Move' : 'Aim',
     ...(move ? {
@@ -579,7 +582,7 @@ export function createPlayers(o) {
       <div class="segs">${devBtns(i)}</div><table>${rows(i)}${sensRow(i)}${moveRow(i)}</table></div>`;
     const seen = pads.length ? pads.map(p => `Pad ${p.index + 1}: ${p.id.slice(0, 40)} <small>(${layoutOf(p)} layout)</small><br><small class="rxp-live" data-p="${p.index}"></small>`).join('<br>')
       : '<span class="warn">none yet — press any button on your pad. On Steam Deck desktop mode, Steam may be turning the controls into mouse + keyboard instead.</span>';
-    const oneSharedPad = maxP === 2 && twinStickPad();   // the shared preset only shows when a twin-stick pad is connected
+    const oneSharedPad = maxP === 2 && (opt.sharedPad === true || (opt.sharedPad !== false && deckPad()));   // only on a game deck (or a game that says so)
     card.innerHTML = `<h2>Controls <small style="font-size:11px;opacity:.5">kit ${KIT_VERSION}</small></h2>
       ${ctlNote ? `<div class="ctlnote">${ctlNote}</div>` : ''}
       <div class="rxp-keys keys padsSeen">🎮 <b>Gamepads seen:</b> ${seen}</div>

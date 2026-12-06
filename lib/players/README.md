@@ -35,7 +35,7 @@ The goal: **any controller, against any controller, on as many devices as possib
       pad and keys can each be set differently.
   - **Actions** (fire, zoom, jump…): any key, any mouse button, any pad button or trigger, plus on-screen buttons
     for touch.
-- **🎮 One pad, two players** (Steam Deck; the button only shows while a Steam Deck or a twin-stick pad is connected): P1 has the left stick, D-pad and left shoulder buttons; P2 has the right
+- **🎮 One pad, two players** (game decks only: the button shows on a Steam Deck, ROG Ally or Legion Go, or when the game sets `sharedPad: true`; `sharedPad: false` hides it everywhere): P1 has the left stick, D-pad and left shoulder buttons; P2 has the right
   stick and right shoulder buttons.
 - **Gamepads** work the same in every browser, including the raw Linux / Steam Deck layout. The first pad that
   connects goes to P1 automatically, unless the player has already saved their own controls.
@@ -174,6 +174,7 @@ Each player's entry from `rp.poll(dt)` has:
 | `designer` | `'Rob Portazier'` | The "Game design by" credit. |
 | `lookSpeed`, `touchSpeed`, `keySpeed`, `mouseSens`, `dragSens`, `dragMouseGain` | pixel values (move), or Pea Shooter's values (aim) | How fast movement feels. |
 | `rexyAxes`, `rexySpeed`, `rexyButtons` | `[3, 4]`, `3`, `[0, 2]` | The 🎡 Rexy Wheels (joystick) preset: pan and tilt axes, speed against a thumb stick, and the joystick buttons for the 1st and 2nd actions. |
+| `sharedPad` | `'auto'` | The 🎮 One pad, two players button: `'auto'` shows it only on a game deck (Steam Deck, ROG Ally, Legion Go), `true` always, `false` never. |
 
 ### Actions
 

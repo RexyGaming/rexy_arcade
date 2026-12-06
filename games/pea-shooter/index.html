@@ -2497,7 +2497,7 @@ const RX = {
   THREE, CANNON, scene, world, M, F, std, mesh, cyl, canvasTex, woodMat, tileTex, addMesh, staticBox, staticBody, syncBodyTo,
   makeDoor, doors, SURF, CABS, mats: { mStatic, mWall, mItem, mSlide }, sun, hemi,
   spawn, get items() { return items; }, get level() { return level; },
-  secret, award, banner, explode, addDebris, sfx, floatText, get shake() { return shake; }, set shake(v) { shake = v; },
+  secret, award, banner, explode, addDebris, sfx, tone, noise, floatText, get shake() { return shake; }, set shake(v) { shake = v; },
   // effects + helpers rooms can use for their own puzzles
   dmat, geoShard, geoBall, geoGrain, puff, spark, flash, puddle, shatter, knock, rnd, surfaceAt, inBox, PEA, FROZEN, players, hideClappy, renderPod,
   get actor() { return actor; }, set actor(v) { actor = v; }, get state() { return state; },
@@ -2508,7 +2508,7 @@ try {
   const r = await fetch('levels/index.json', { cache: 'no-cache' });
   if (r.ok) for (const l of await r.json()) if (okId(l.id) && l.id !== 'kitchen') LEVEL_LIST.push(l);
 } catch (e) { /* no extra levels */ }
-const levelNo = () => { const i = LEVEL_LIST.findIndex(l => l.id === level.id); return i < 0 ? 'preview' : i + 1; };   // not in levels/index.json yet: a preview
+function levelNo() { const i = LEVEL_LIST.findIndex(l => l.id === level.id); return i < 0 ? 'preview' : i + 1; }   // not in levels/index.json yet: a preview (a function, so a menu drawn early, e.g. when a pad connects, can use it)
 function goLevel(id) { const u = new URL(location.href); if (id === 'kitchen') u.searchParams.delete('level'); else u.searchParams.set('level', id); location.href = u.href; }
 let room = ROOMS.kitchen;
 {

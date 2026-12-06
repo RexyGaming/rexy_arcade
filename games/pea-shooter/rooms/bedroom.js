@@ -1,12 +1,16 @@
 // =====================================================================
-//  TEEN BEDROOM — level 2's room. Layout (items, guns, coffee table) is levels/bedroom.json.
+//  KEVIN'S BEDROOM — level 2's room. Layout (items, guns, coffee table) is levels/bedroom.json.
 //  Purple and dark, blinds shut, posters, clutter everywhere. No written clues.
 //  Puzzles:
 //    📺 TV      — hit each of the TV's two feet 3 times: both snap and the TV topples off its unit
-//    🐠 Fish bowl — the bowl can't be moved; knock the trophy off the shelf above so it drops on it
+//    🐠 Fish bowl — the bowl can't be moved; the trophy is at the far end of the long shelf above it and only slides
+//                 along it: shoot the things in its way off, then shoot it all the way along and off the end onto the bowl
 //    💻 Computer — knock the energy drink off the shelf above the desk onto the computer
 //    💡 / 🛎️ Lamp — pop the pendant bulb, swing the shade
 //    🪟 Blinds  — keep hitting the window blinds until they come down (daylight floods in)
+//    🖼️ Posters — two hits and a poster comes off the wall; get them all
+//    🎸 Guitar  — shoot off both brackets and it drops onto the bed; 3 hits on the strings in a row and it plays a riff
+//    🔴 Neon    — the Rexy Arcade sign over the TV: every letter can be shot out; all ten for the bonus
 //  Wardrobe doors: a frozen pea on the handle opens them (hidden valuables inside).
 // =====================================================================
 let X = null;                      // the game's toolkit, kept from build()
@@ -312,6 +316,256 @@ function updateDaylight(dt) {
   S.viewMat.color.setScalar(0.35 + k * 0.65);
 }
 
+// ---------- posters: two hits and they come off the wall ----------
+// First hit tears a corner (it hangs skew), the second and it flutters down onto whatever is below.
+function posterTarget(m, nx, nz) {
+  const { width: w, height: h } = m.geometry.parameters;
+  const body = X.staticBody(w, h, 0.012, m.position.x + nx * 0.006, m.position.y, m.position.z + nz * 0.006, X.mats.mWall);
+  body.quaternion.setFromEuler(0, m.rotation.y, 0); body.aabbNeedsUpdate = true; body.decalParent = m; body.label = 'Poster';
+  const P = { m, body, nx, nz, hits: 0, state: 'up' };
+  body.onPea = (p, pt) => {
+    if (P.state !== 'up') return false;
+    P.hits += p.kind === 'f' ? 2 : 1;
+    if (P.hits < 2) { m.rotation.z += (Math.random() < 0.5 ? -1 : 1) * 0.14; X.sfx.tick(); X.sfx.swing(); return true; }
+    P.state = 'fall'; X.world.removeBody(body); X.sfx.creak();
+    Object.assign(P, { vy: 0, t: 0, y0: m.position.y, q0: m.quaternion.clone(), spin: X.rnd(-1, 1) });
+    X.award(200, pt);
+    if (S.posters.every(q => q.state !== 'up')) X.secret('posters', 1000, '🖼️ EVERY POSTER DOWN! +£100');
+    return true;
+  };
+  (S.posters ||= []).push(P);
+}
+function updatePosters(dt) {
+  const { THREE } = X;
+  for (const P of S.posters || []) {
+    if (P.state !== 'fall') continue;
+    const m = P.m; P.t += dt;
+    P.vy = Math.max(-1.3, P.vy - 9.8 * 0.35 * dt);                         // paper: slow, floaty
+    m.position.y += P.vy * dt;
+    const out = Math.max(0, 0.3 - P.t * 0.3) * dt;                          // drifts off the wall first
+    m.position.x += P.nx * out + Math.sin(P.t * 5) * 0.08 * dt * P.nz; m.position.z += P.nz * out + Math.sin(P.t * 5) * 0.08 * dt * P.nx;
+    if (!P.q1) { P.land = X.surfaceAt(m.position.x + P.nx * 0.25, m.position.z + P.nz * 0.25, m.position.y) + 0.006; P.q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, m.rotation.y + P.spin, 0, 'YXZ')); }
+    const k = Math.min(1, (P.y0 - m.position.y) / Math.max(0.2, P.y0 - P.land));
+    m.quaternion.slerpQuaternions(P.q0, P.q1, k * k);
+    if (m.position.y <= P.land) { m.position.y = P.land; m.quaternion.copy(P.q1); P.state = 'down'; X.sfx.tick(); }
+  }
+}
+
+// ---------- the trophy shelf over the fish bowl ----------
+// The trophy sits at the far end of a long shelf and only slides along it (each hit nudges it towards the open end
+// over the bowl). Things in its way stop it dead: shoot them off the shelf first.
+const TSHELF = { x0: 1.0, x1: 2.14, y: 1.3, z: -2.65 };
+function updateShelfTrophy(dt) {
+  const T = S.tro;
+  if (T === undefined) {   // first tick: find it and put it on its rail
+    S.tro = X.items.find(it => it.def && it.def.t === 'shelftrophy') || null;
+    if (S.tro) { const b = S.tro.body; b.fixedRotation = true; b.linearDamping = 0.8; b.updateMassProperties(); S.tro.rail = true; }
+    return;
+  }
+  if (!T || T.gone || !T.rail) return;
+  const b = T.body, p = b.position;
+  if (p.x > TSHELF.x1 + 0.03 || p.y < TSHELF.y - 0.05) {   // off the end: let it fall (onto the bowl, with luck)
+    T.rail = false; b.fixedRotation = false; b.linearDamping = 0.04; b.updateMassProperties();
+    b.velocity.x = Math.max(b.velocity.x, 0.35); b.wakeUp(); return;
+  }
+  p.z = TSHELF.z; b.velocity.z = 0;
+  if (b.velocity.y > 0.2) b.velocity.y = 0.2;            // no hopping off the rail
+  if (T.push > 0) {                                      // each hit slides it a set way along (friction doesn't get a say)
+    const v = Math.min(0.7, T.push * 5 + 0.1), step = Math.min(T.push, v * dt);
+    p.x += step * T.dir; b.velocity.x = v * T.dir; T.push -= step; b.wakeUp();   // (velocity too, so the blocker check sees which way)
+    if (T.push <= 0) { T.push = 0; b.velocity.x = 0; }
+  } else b.velocity.x *= 0.5;
+  const vx = b.velocity.x; if (Math.abs(vx) < 0.01) return;
+  for (const it of X.items) {                             // blocked by anything still on the shelf in front of it
+    if (it === T || it.gone) continue;
+    const q = it.body.position, ahead = (q.x - p.x) * Math.sign(vx);
+    if (q.y > TSHELF.y - 0.02 && q.y < TSHELF.y + 0.4 && q.z > -2.75 && q.z < -2.52 && ahead > 0 && ahead < 0.13) {
+      b.velocity.x = -Math.sign(vx) * 0.05; T.push = 0; it.body.wakeUp(); X.sfx.tink(); break;
+    }
+  }
+}
+
+// ---------- the guitar over the bed ----------
+// Hangs on two wall brackets. Shoot one off and it swings down on the other; shoot both and it drops onto the bed.
+// Three hits on the strings in a row: a strum each, then it plays a riff (bonus).
+const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
+function pluck(midi, delay = 0, vol = 0.07, dur = 0.9) {
+  X.tone(NOTE(midi), dur, { type: 'sawtooth', vol, delay }); X.tone(NOTE(midi) * 2, dur * 0.6, { type: 'triangle', vol: vol * 0.6, delay });
+}
+const CHORDS = [[40, 47, 52, 56, 59, 64], [45, 52, 57, 61, 64], [38, 45, 50, 54, 57]];   // E, A, D
+function strum(k) { CHORDS[k % 3].forEach((n, i) => pluck(n, i * 0.018, 0.045)); X.noise(0.05, { vol: 0.15, freq: 3000, q: 1 }); }
+function riff() {
+  const seq = [[52, 0], [55, 0.16], [57, 0.32], [59, 0.48], [57, 0.64], [55, 0.8], [52, 0.96], [50, 1.2], [52, 1.36], [55, 1.52], [57, 1.68]];
+  for (const [n, t] of seq) pluck(n, t, 0.08, 0.35);
+  CHORDS[0].forEach((n, i) => pluck(n, 1.9 + i * 0.03, 0.06, 1.8));
+}
+function stringHit(pt) {
+  const G = S.guitar, now = S.time;
+  G.streak = now - G.lastStrum < 2.5 ? G.streak + 1 : 1; G.lastStrum = now;
+  strum(G.streak - 1);
+  for (let i = 0; i < 6; i++) X.spark(pt, 0xfff2c4);
+  if (G.streak >= 3) {
+    G.streak = 0; riff();
+    for (const c of [0xff3d8a, 0xffd400, 0x7ff3ff]) X.flash(pt, c, 6);
+    if (!X.secret('riff', 1000, '🎸 GUITAR SOLO! +£100')) X.award(200, pt);
+  }
+}
+function guitarModel(X) {   // length along local x (headstock at +x), face towards local +z
+  const { THREE, std, addMesh } = X, g = new THREE.Group();
+  const red = std(0xc8202a, { roughness: 0.25, metalness: 0.1 }), white = std(0xf4f0ea, { roughness: 0.4 }), dark = std(0x2a1a12, { roughness: 0.6 });
+  const chrome = std(0xdfe3e8, { metalness: 0.9, roughness: 0.25 });
+  for (const [x, r] of [[-0.32, 0.19], [-0.1, 0.15]]) addMesh(new THREE.CylinderGeometry(r, r, 0.045, 28), red, x, 0, 0, { parent: g, rx: Math.PI / 2 });
+  addMesh(new THREE.CylinderGeometry(0.12, 0.12, 0.004, 22), white, -0.24, -0.04, 0.024, { parent: g, rx: Math.PI / 2, cast: false });   // pickguard
+  addMesh(new THREE.BoxGeometry(0.47, 0.055, 0.028), dark, 0.17, 0, 0.008, { parent: g });                                              // neck
+  for (let i = 1; i < 12; i++) addMesh(new THREE.BoxGeometry(0.003, 0.055, 0.002), chrome, 0.4 - i * 0.034, 0, 0.023, { parent: g, cast: false });
+  addMesh(new THREE.BoxGeometry(0.17, 0.08, 0.02), red, 0.49, 0.01, 0.005, { parent: g });                                              // headstock
+  for (let i = 0; i < 6; i++) addMesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 6), chrome, 0.43 + (i % 3) * 0.05, i < 3 ? 0.055 : -0.035, 0.005, { parent: g, cast: false });
+  for (const x of [-0.27, -0.17]) addMesh(new THREE.BoxGeometry(0.035, 0.075, 0.012), std(0x111111), x, 0, 0.027, { parent: g, cast: false });   // pickups
+  addMesh(new THREE.BoxGeometry(0.03, 0.08, 0.012), chrome, -0.37, 0, 0.027, { parent: g, cast: false });                               // bridge
+  for (const [x, y] of [[-0.42, -0.1], [-0.36, -0.13]]) addMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.018, 10), std(0xf2c84a, { metalness: 0.6 }), x, y, 0.03, { parent: g, rx: Math.PI / 2, cast: false });
+  const strM = std(0xf0f0f0, { metalness: 0.8, roughness: 0.3, emissive: 0x333333 });
+  for (let i = 0; i < 6; i++) addMesh(new THREE.BoxGeometry(0.78, 0.0018, 0.0018), strM, 0.02, -0.0175 + i * 0.007, 0.034, { parent: g, cast: false });
+  return g;
+}
+function buildGuitar(X) {
+  const { THREE, std, addMesh, staticBody, mats, scene } = X, wx = -3 + 0.045, y = 2.0, cz = 0.0;
+  const G = guitarModel(X); G.position.set(wx, y, cz); G.rotation.y = Math.PI / 2; scene.add(G);   // headstock towards -z, face into the room
+  const hit = [];   // [helper, body]: bodies follow helpers inside G
+  const hb = (sx, sy, sz, lx, ly, lz, label, onPea) => {
+    const o = new THREE.Object3D(); o.position.set(lx, ly, lz); G.add(o);
+    const b = staticBody(sx, sy, sz, 0, 0, 0, mats.mWall); b.label = label; b.onPea = onPea; b.decalParent = G; hit.push([o, b]); return b;
+  };
+  const Gt = S.guitar = { G, hit, brackets: [], state: 'up', a: 0, av: 0, streak: 0, lastStrum: -9, pv: null };
+  hb(0.8, 0.07, 0.03, 0.02, 0, 0.035, 'Guitar strings', (p, pt) => { stringHit(pt); return true; });
+  hb(0.56, 0.38, 0.045, -0.24, 0, 0, 'Guitar', () => { Gt.streak = 0; X.sfx.clunk(); pluck(40, 0, 0.03, 0.5); return true; });
+  hb(0.64, 0.056, 0.03, 0.26, 0, 0.005, 'Guitar neck', () => { Gt.streak = 0; X.sfx.tick(); return true; });
+  G.updateMatrixWorld(true); for (const [o, b] of hit) X.syncBodyTo(b, o);
+  const dark = std(0x111111, { roughness: 0.4 });
+  for (const [lx, ly] of [[0.25, -0.03], [-0.3, -0.19]]) {   // under the neck, under the body
+    const bz = cz - lx, by = y + ly - 0.012;
+    const g = new THREE.Group(); g.position.set(-3 + 0.03, by, bz); scene.add(g);
+    addMesh(new THREE.BoxGeometry(0.06, 0.02, 0.035), dark, 0, 0, 0, { parent: g });
+    addMesh(new THREE.BoxGeometry(0.01, 0.04, 0.035), dark, 0.03, 0.02, 0, { parent: g });
+    addMesh(new THREE.BoxGeometry(0.008, 0.08, 0.05), dark, -0.028, -0.02, 0, { parent: g });
+    const body = staticBody(0.09, 0.08, 0.08, g.position.x + 0.01, by - 0.025, bz, mats.mWall); body.label = 'Guitar bracket'; body.decalParent = g;
+    const Br = { g, body, z: bz, y: by, off: false };
+    body.onPea = (p, pt) => {
+      if (Br.off || Gt.state === 'fall') return false;
+      Br.off = true; X.world.removeBody(body); flyAway(g, new THREE.Vector3(X.rnd(0.6, 1.1), X.rnd(0.4, 0.9), X.rnd(-0.4, 0.4)));
+      X.sfx.clunk(); X.award(100, pt);
+      const left = Gt.brackets.filter(q => !q.off);
+      if (left.length) {   // swings down on the one that's left
+        const k = left[0]; Gt.pv = new THREE.Group(); Gt.pv.position.set(wx, k.y + 0.012, k.z); scene.add(Gt.pv); Gt.pv.attach(G);
+        Gt.state = 'sag'; Gt.target = Math.sign(Br.z - k.z) * 0.45; Gt.av = Gt.target * 4; X.sfx.creak(); pluck(40, 0, 0.05, 0.8);
+      } else dropGuitar();
+      return true;
+    };
+    Gt.brackets.push(Br);
+  }
+}
+function dropGuitar() {
+  const Gt = S.guitar, G = Gt.G, { THREE } = X;
+  Gt.state = 'fall';
+  for (const [, b] of Gt.hit) X.world.removeBody(b);
+  G.updateMatrixWorld(true);
+  const p = G.getWorldPosition(new THREE.Vector3()), q = G.getWorldQuaternion(new THREE.Quaternion());
+  (G.parent || X.scene).remove(G);
+  const it = X.spawn({ t: 'guitar', x: p.x, y: p.y, z: p.z, rot: 0, optional: true });
+  it.body.position.set(p.x + 0.03, p.y, p.z); it.body.quaternion.set(q.x, q.y, q.z, q.w);
+  it.body.velocity.set(0.25, 0, 0); it.body.angularVelocity.set(X.rnd(-1, 1), 0, X.rnd(-2, 2)); it.body.wakeUp();
+  it.lastOwner = X.actor; Gt.item = it;
+  X.sfx.creak(); CHORDS[0].forEach((n, i) => pluck(n - 1 + (i % 2), i * 0.01, 0.04, 0.6));   // a sour twang on the way down
+  X.secret('guitar', 500, '🎸 GUITAR OFF THE WALL! +£50');
+}
+function updateGuitar(dt) {
+  const Gt = S.guitar; if (!Gt || Gt.state !== 'sag') return;
+  Gt.av += (-(Gt.a - Gt.target) * 40 - Gt.av * 3) * dt; Gt.a += Gt.av * dt;
+  Gt.pv.rotation.x = Gt.a; Gt.pv.updateMatrixWorld(true);
+  for (const [o, b] of Gt.hit) X.syncBodyTo(b, o);
+}
+// a fallen guitar still strums when you hit its strings
+function guitarItemHit(it, p, pt) {
+  const l = it.g.worldToLocal(new X.THREE.Vector3(pt.x, pt.y, pt.z));
+  if (l.z > 0.012 && Math.abs(l.y) < 0.045 && l.x > -0.4 && l.x < 0.42) stringHit(pt);
+  else S.guitar.streak = 0;
+}
+function flyAway(obj, v) { X.scene.attach(obj); (S.fly ||= []).push({ m: obj, v, av: new X.THREE.Vector3(X.rnd(-9, 9), X.rnd(-9, 9), X.rnd(-9, 9)) }); }
+function updateFly(dt) {
+  for (const f of S.fly || []) {
+    if (f.rest) continue;
+    const p = f.m.position; f.v.y -= 9.8 * dt; p.addScaledVector(f.v, dt);
+    f.m.rotation.x += f.av.x * dt; f.m.rotation.y += f.av.y * dt; f.m.rotation.z += f.av.z * dt;
+    p.x = Math.max(-2.97, Math.min(2.97, p.x)); p.z = Math.max(-2.72, Math.min(2.72, p.z));
+    const fl = X.surfaceAt(p.x, p.z, p.y) + 0.015;
+    if (p.y <= fl && f.v.y < 0) {
+      p.y = fl;
+      if (f.v.y < -1.2) { f.v.y *= -0.3; f.v.x *= 0.5; f.v.z *= 0.5; f.av.multiplyScalar(0.4); }
+      else { f.rest = true; f.m.rotation.x = 0; f.m.rotation.z = Math.PI / 2; }
+    }
+  }
+}
+
+// ---------- the neon Rexy Arcade sign over the TV ----------
+// Every letter is its own tube: shoot it and it flickers and dies. All ten: bonus.
+function neonTex(X, ch, script, lit) {
+  return once(`neon:${ch}:${script}:${lit}`, () => X.canvasTex(160, 160, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const big = script && ch !== 'R' ? 170 : 128;   // lowercase script letters drawn bigger so they read at a distance
+    g.font = script ? `italic 700 ${big}px "Brush Script MT", "Segoe Script", "Lucida Handwriting", cursive` : '900 112px "Arial Rounded MT Bold", "Arial Black", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const col = script ? '#ff3d8a' : '#ffd400', y = script ? (ch === 'R' ? 78 : 66) : 84;
+    if (lit) {
+      g.shadowColor = col; g.shadowBlur = 22; g.strokeStyle = col; g.lineWidth = 14; g.strokeText(ch, w / 2, y);
+      g.shadowBlur = 10; g.lineWidth = 9; g.strokeText(ch, w / 2, y);
+      g.shadowBlur = 0; g.strokeStyle = script ? '#ffe0ee' : '#fffbe0'; g.lineWidth = 4; g.strokeText(ch, w / 2, y);
+    } else {
+      g.strokeStyle = script ? '#4a2434' : '#4a4224'; g.lineWidth = 10; g.strokeText(ch, w / 2, y);
+      g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1.5; g.strokeText(ch, w / 2, y);
+    }
+  }));
+}
+function buildNeon(X) {
+  const { THREE, std, addMesh, staticBody, mats, scene } = X, z = -2.75;
+  addMesh(new THREE.BoxGeometry(1.12, 0.76, 0.012), new THREE.MeshStandardMaterial({ color: 0x0c0a12, roughness: 0.7 }), 0, 1.62, z + 0.016, { cast: false });
+  for (const [x, y] of [[-0.52, 1.97], [0.52, 1.97], [-0.52, 1.27], [0.52, 1.27]]) addMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 10), std(0xcfd3d8, { metalness: 0.9, roughness: 0.25 }), x, y, z + 0.02, { rx: Math.PI / 2, cast: false });
+  const pink = new THREE.PointLight(0xff3d8a, 1.6, 3.2, 1.6); pink.position.set(0, 1.72, z + 0.35); scene.add(pink);
+  const yellow = new THREE.PointLight(0xffd400, 0.9, 2.6, 1.6); yellow.position.set(0, 1.4, z + 0.35); scene.add(yellow);
+  const N = S.neon = { letters: [], pink, yellow };
+  const letter = (ch, x, y, s, script) => {
+    const mat = new THREE.MeshBasicMaterial({ map: neonTex(X, ch, script, true), transparent: true, depthWrite: false, toneMapped: false });
+    const m = addMesh(new THREE.PlaneGeometry(s, s), mat, x, y, z + 0.03, { cast: false });
+    const body = staticBody(s * 0.62, s * (script ? 0.7 : 0.62), 0.03, x, y, z + 0.035, mats.mWall); body.label = 'Neon letter';
+    const L = { ch, m, mat, body, script, dead: false, t: 9 };
+    body.onPea = (p, pt) => {
+      if (L.dead) return true;
+      L.dead = true; L.t = 0;
+      for (let i = 0; i < 14; i++) X.spark(pt, script ? 0xff7bd5 : 0xffe14a);
+      for (let i = 0; i < 10; i++) X.addDebris(X.geoShard, X.dmat(script ? 0xff9ad0 : 0xfff0a0, { op: 0.6 }), pt, X.rnd(0.004, 0.01), new THREE.Vector3(X.rnd(-0.8, 0.8), X.rnd(0, 1), X.rnd(0.3, 1.2)), { sy: 0.3 });
+      X.flash(pt, script ? 0xff3d8a : 0xffd400, 5); X.sfx.pop(); X.sfx.shatter(); X.tone(120, 0.3, { type: 'sawtooth', vol: 0.06, to: 60 });
+      X.award(100, pt);
+      if (N.letters.every(q => q.dead)) X.secret('neon', 2000, '🔴 NEON SIGN SMASHED! Every letter! +£200');
+      return true;
+    };
+    N.letters.push(L);
+  };
+  [['R', -0.34, 1.78, 0.38], ['e', -0.13, 1.71, 0.28], ['x', 0.05, 1.71, 0.28], ['y', 0.24, 1.69, 0.3]].forEach(([c, x, y, s]) => letter(c, x, y, s, true));
+  addMesh(new THREE.PlaneGeometry(0.06, 0.04), new THREE.MeshBasicMaterial({ map: neonTex(X, 'TM', false, true), transparent: true, depthWrite: false }), 0.43, 1.9, z + 0.03, { cast: false });
+  'arcade'.split('').forEach((c, i) => letter(c, -0.3 + i * 0.12, 1.42, 0.17, false));
+}
+function updateNeon(dt) {
+  const N = S.neon; if (!N) return;
+  let pinkOn = 0, yelOn = 0;
+  for (const L of N.letters) {
+    if (L.dead && L.t < 0.7) {   // flickers, then out
+      L.t += dt; const on = L.t < 0.7 && Math.sin(L.t * 70) * Math.sin(L.t * 23) > 0.1;
+      L.mat.map = neonTex(X, L.ch, L.script, on); if (L.t >= 0.7) L.mat.map = neonTex(X, L.ch, L.script, false);
+      L.mat.needsUpdate = true;
+    }
+    if (!L.dead) L.script ? pinkOn++ : yelOn++;
+  }
+  N.pink.intensity = 1.6 * pinkOn / 4; N.yellow.intensity = 0.9 * yelOn / 6;
+}
+
 // ---------- furniture helpers ----------
 // Clappy hides in a hole in the wall behind the TV-static poster over the sofa. The poster is pinned on well: it
 // takes 3 frozen peas to tear it down, and ordinary peas just bounce off it (no clues).
@@ -349,13 +603,32 @@ export default {
   noun: 'bedroom',
   goal: 'off the shelves, desk, bed and sofa',   // menu: "Knock everything ___ and onto the floor"
   bounds: { x0: -3, x1: 3, z0: -2.75, z1: 2.75 },
-  secrets: { tv: '📺 TV toppled', fishbowl: '🐠 Fish bowl smashed', computer: '💻 Computer fried', bulb: '💡 Bulb popped', swing: '🛎️ Lampshade swung', blinds: '🪟 Blinds down' },
+  secrets: { tv: '📺 TV toppled', fishbowl: '🐠 Fish bowl smashed', computer: '💻 Computer fried', bulb: '💡 Bulb popped', swing: '🛎️ Lampshade swung', blinds: '🪟 Blinds down',
+    posters: '🖼️ Every poster off the wall', guitar: '🎸 Guitar off the wall', riff: '🎸 Guitar solo (3 strums in a row)', neon: '🔴 Every neon letter shot out' },
   sun: { pos: [2, 6, 1.5], target: [0, 0, 0], intensity: 0.5, color: 0xb59cff },
   hemi: { sky: 0x8a6ab8, ground: 0x2a1838, intensity: 0.8 },
   background: 0x0d0a14,
   tour: { c: [0, -0.3], r: 1.3, h: 1.5, corner: [2.45, 1.9, 1.75], look: [-1.0, 0.35, -1.3] },
 
   props: {
+    shelftrophy(o, X) {   // the trophy on the long shelf: same cup as the kitchen's, but it rides along the shelf (see updateShelfTrophy)
+      const { THREE, CANNON, std, M } = X, g = new THREE.Group();
+      const pts = [[0, 0], [.03, 0], [.012, .02], [.01, .09], [.05, .12], [.06, .2], [.055, .2], [.045, .13], [0, .11]].map(p => new THREE.Vector2(p[0], p[1]));
+      const cup = new THREE.Mesh(new THREE.LatheGeometry(pts, 24), std(0xf2c14e, { metalness: 1, roughness: .2, side: THREE.DoubleSide })); cup.position.y = -0.08; g.add(cup);
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.08), std(0x3a2414)); plinth.position.y = -0.095; g.add(plinth);
+      for (const x of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.005, 6, 12, Math.PI), M.gold); h.position.set(x * 0.06, 0.07, 0); h.rotation.z = -x * Math.PI / 2; g.add(h); }
+      return { g, shapes: [[new CANNON.Cylinder(0.05, 0.05, 0.22, 10)]], mass: 0.5, base: 0.11, name: 'Trophy', pts: 750, metal: true,
+        hit(it, p, pt, P) {   // each hit shoves it along the shelf (only along: it's on a rail while it's up there)
+          if (!it.rail) return;
+          const k = P.mass > X.PEA.mass ? 1.6 : 1;   // a frozen pea shoves it further
+          it.dir = Math.sign(p.body.velocity.x || 1); it.push = (it.push || 0) + 0.15 * k; it.body.wakeUp();
+        } };
+    },
+    guitar(o, X) {   // the guitar once it's off the wall (built by guitarModel, same as the one hanging up)
+      const { CANNON } = X, g = guitarModel(X);
+      return { g, shapes: [[new CANNON.Box(new CANNON.Vec3(0.28, 0.19, 0.0225)), [-0.24, 0, 0]], [new CANNON.Box(new CANNON.Vec3(0.32, 0.04, 0.015)), [0.26, 0, 0.005]]],
+        mass: 1.2, base: 0.19, name: 'Guitar', pts: 500, hit: guitarItemHit };
+    },
     book(o, X) {
       const { THREE, CANNON, std } = X, w = o.w || 0.035, h = o.h || 0.21, d = o.d || 0.15, col = o.color ?? 0x6a2b8a;
       const cover = std(col, { roughness: 0.7 }), pages = std(0xefe6d2, { roughness: 0.9 });
@@ -573,11 +846,12 @@ export default {
       SURF.push({ x0: 1.7, x1: 2.5, z0: -2.75, z1: -2.35, y: top });
       for (const y of [0.25, 0.5]) addMesh(new THREE.BoxGeometry(0.76, 0.004, 0.004), std(0x111111), 2.1, y, -2.349, { cast: false });
       buildFishBowl(X, top);
-      // trophy shelf: open on the right, over the bowl — knock the trophy along and off the end
-      shelfBoard(1.72, 2.14, B.z0, -2.55, 1.3, blackWood, 0.03);
-      staticBox(0.02, 0.09, 0.2, 1.71, 1.33, -2.65, blackWood);                      // end stop (left only)
-      staticBox(0.42, 0.25, 0.015, 1.93, 1.42, B.z0 + 0.008, blackWood);            // dead backboard: no springing off the wall
-      for (const x of [1.78, 2.08]) addMesh(new THREE.BoxGeometry(0.02, 0.08, 0.15), std(0x111111), x, 1.24, -2.67);
+      // trophy shelf: long, open on the right over the bowl — the trophy starts at the far (left) end
+      const { x0: tx0, x1: tx1 } = TSHELF;
+      shelfBoard(tx0, tx1, B.z0, -2.55, 1.3, blackWood, 0.03);
+      staticBox(0.02, 0.09, 0.2, tx0 - 0.01, 1.33, -2.65, blackWood);                  // end stop (left only)
+      staticBox(tx1 - tx0, 0.25, 0.015, (tx0 + tx1) / 2, 1.42, B.z0 + 0.008, blackWood, mats.mWall);   // springy backboard: things in the trophy's way bounce off the front
+      for (const x of [tx0 + 0.08, (tx0 + tx1) / 2, tx1 - 0.06]) addMesh(new THREE.BoxGeometry(0.02, 0.08, 0.15), std(0x111111), x, 1.24, -2.67);
       // little amp in the corner
       staticBox(0.4, 0.8, 0.36, 2.75, 0.4, -2.55, std(0x151515, { roughness: 0.7 }));
       SURF.push({ x0: 2.55, x1: 2.95, z0: -2.75, z1: -2.37, y: 0.8 });
@@ -705,13 +979,15 @@ export default {
 
     // ---- posters ----
     const poster = (kind, x, y, z, ry, s = 1) => addMesh(new THREE.PlaneGeometry(0.46 * s, 0.65 * s), std(0xffffff, { map: posterTex(X, kind), roughness: 0.7 }), x, y, z, { ry, cast: false });
-    poster('neon', 0, 1.72, B.z0 + 0.005, 0, 0.95);
-    poster('skull', 1.15, 1.55, B.z0 + 0.005, 0);
-    poster('glitch', B.x0 + 0.005, 1.35, -0.55, Math.PI / 2);
-    poster('battery', B.x0 + 0.005, 1.3, 0.25, Math.PI / 2, 0.9);
-    poster('moth', B.x1 - 0.005, 1.6, -0.2, -Math.PI / 2, 0.85);
-    hideClappyBehindPoster(X, poster('static', -1.65, 1.5, B.z1 - 0.014, Math.PI, 1), B.z1);
-    poster('neon', B.x0 + 0.005, 1.5, -1.9, Math.PI / 2, 0.8);
+    posterTarget(poster('skull', 0.76, 1.78, B.z0 + 0.005, 0, 0.72), 0, 1);
+    posterTarget(poster('glitch', B.x0 + 0.005, 1.35, -0.55, Math.PI / 2), 1, 0);
+    posterTarget(poster('battery', B.x0 + 0.005, 1.3, 0.25, Math.PI / 2, 0.9), 1, 0);
+    posterTarget(poster('moth', B.x1 - 0.005, 1.6, -0.2, -Math.PI / 2, 0.85), -1, 0);
+    hideClappyBehindPoster(X, poster('static', -1.65, 1.5, B.z1 - 0.014, Math.PI, 1), B.z1);   // Clappy's: 3 frozen peas
+    posterTarget(poster('neon', B.x0 + 0.005, 1.5, -1.9, Math.PI / 2, 0.8), 1, 0);
+
+    buildNeon(X);     // the Rexy Arcade sign over the TV
+    buildGuitar(X);   // over the bed
 
     buildLamp(X);
   },
@@ -755,6 +1031,8 @@ export default {
     updateBlinds(dt);
     updateDaylight(dt);
     updatePoster(dt);
+    S.time = (S.time || 0) + dt;
+    updatePosters(dt); updateShelfTrophy(dt); updateGuitar(dt); updateFly(dt); updateNeon(dt);
   },
   always(dt) {
     const Bw = S.bowl; if (!Bw || Bw.broken) return;

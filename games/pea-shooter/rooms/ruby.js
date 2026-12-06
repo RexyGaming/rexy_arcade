@@ -17,6 +17,7 @@
 //    🎨 Drawers      — every drawer opens when shot and spills paint pots; each pot bursts when shot
 //    🟢 Slime        — 3 hits burst the slime tub: on its shelf it slimes the wall, knocked off first only the floor
 //    🧸 Picnic       — knock all 4 teddies over and the whole toy tea set off the table
+//    📦 Door shelf   — shoot both brackets off the teal shelf over the door: it crashes down, boxes and all
 //    🪑 Chairs       — a hit rocks a chair back; three quick hits while it is still rocked back tip it right over
 //  The rainbow kitty sits on the south shelves, as far from the fire as the room allows (Ruby's rule).
 //  Clappy: in the cardboard box on the shelf over the door. 3 frozen peas knock the lid off.
@@ -1018,8 +1019,9 @@ function hideClappyInBox(X, x, y, z) {
   const lid = addMesh(new THREE.BoxGeometry(w + 0.01, 0.025, d + 0.01), card, 0, h + 0.012, 0, { parent: box });
   const C = X.hideClappy(x, y + h - 0.105, z - 0.01, Math.PI, 0.2);
   const body = staticBody(w, h + 0.02, d, x, y + (h + 0.02) / 2, z, mats.mWall); body.label = 'Box';
+  const hitBox = new THREE.Object3D(); hitBox.position.set(0, (h + 0.02) / 2, 0); box.add(hitBox);   // the body follows this if the shelf falls
   let hits = 0;
-  S.cbox = { box, lid, C, t: 9, lidV: null, rise: 0, y0: C.m.position.y };
+  S.cbox = { box, lid, C, t: 9, lidV: null, rise: 0, y0: C.m.position.y, body, hitBox };
   body.onPea = (p) => {
     S.cbox.t = 0;
     if (p.kind === 'f' && ++hits >= 3 && !S.cbox.lidV) { S.cbox.lidV = { vx: X.rnd(-0.6, 0.6), vy: 1.6, vz: -0.9 }; X.sfx.pop(); C.reveal(); }
@@ -1031,9 +1033,100 @@ function updateClappyBox(dt) {
   if (B.t < 0.5) { B.t += dt; B.box.rotation.z = Math.sin(B.t * 50) * 0.04 * (1 - B.t / 0.5); }
   if (B.lidV && !B.lidV.done) {
     const v = B.lidV; v.vy -= 9.8 * dt; B.lid.position.x += v.vx * dt; B.lid.position.y += v.vy * dt; B.lid.position.z += v.vz * dt; B.lid.rotation.x += dt * 6;
-    if (B.lid.position.y + B.box.position.y < 0.015) { B.lid.position.y = 0.015 - B.box.position.y; v.vx = v.vz = v.vy = 0; B.lid.rotation.x = 0; B.lidV = { vx: 0, vy: 0, vz: 0, done: true }; }
+    const by = B.box.getWorldPosition(new X.THREE.Vector3()).y;   // (the box may be on the fallen shelf)
+    if (B.lid.position.y + by < 0.015) { B.lid.position.y = 0.015 - by; v.vx = v.vz = v.vy = 0; B.lid.rotation.x = 0; B.lidV = { vx: 0, vy: 0, vz: 0, done: true }; }
   }
   if (B.lidV && B.rise < 1) { B.rise = Math.min(1, B.rise + dt * 2.5); B.C.m.position.y = B.y0 + 0.13 * Math.sin(B.rise * Math.PI / 2); }
+}
+
+// The teal shelf over the door hangs on two brackets. Shoot one off: that end sags. Shoot the other: the whole shelf,
+// boxes, Clappy's box and all, crashes down in front of the door.
+function buildDoorShelf(X, z, teal) {
+  const { THREE, std, addMesh, staticBody, mats } = X, x0 = -0.8, x1 = 0.4, y = 2.08, t = 0.025, d = 0.17;
+  const G = new THREE.Group(); G.position.set((x0 + x1) / 2, y - t / 2, z - d / 2); X.scene.add(G);
+  const parts = [];   // [mesh, body]: each body follows its mesh
+  const part = (sx, sy, sz, lx, ly, lz, mat) => {
+    const m = addMesh(new THREE.BoxGeometry(sx, sy, sz), mat, lx, ly, lz, { parent: G });
+    const b = staticBody(sx, sy, sz, 0, 0, 0, mats.mWall); b.decalParent = m; parts.push([m, b]); return m;
+  };
+  part(x1 - x0, t, d, 0, 0, 0, teal);
+  part(0.22, 0.12, 0.14, -0.6 - G.position.x, t / 2 + 0.06, -0.005, std(0xc8a06a, { roughness: 0.9 }));
+  part(0.16, 0.18, 0.12, -0.35 - G.position.x, t / 2 + 0.09, 0.005, std(0xd8b880, { roughness: 0.9 }));
+  X.SURF.push({ x0, x1, z0: z - d, z1: z, y });
+  G.updateMatrixWorld(true); for (const [m, b] of parts) X.syncBodyTo(b, m);
+  // Clappy's box rides on the shelf too
+  G.attach(S.cbox.box); G.attach(S.cbox.C.m); S.cbox.y0 = S.cbox.C.m.position.y;
+  const Sh = S.shelf = { G, parts, c0: G.position.clone(), brackets: [], a: 0, av: 0, pivot: null, state: 'up', vy: 0, y0: G.position.y };
+  const dark = std(0x1c1c1e, { roughness: 0.4 });
+  for (const bx of [-0.7, 0.3]) {
+    const g = new THREE.Group(); g.position.set(bx, y - t - 0.06, z - 0.09); X.scene.add(g);
+    addMesh(new THREE.BoxGeometry(0.035, 0.12, 0.012), dark, 0, 0, 0.075, { parent: g });          // the arm you see from the room
+    addMesh(new THREE.BoxGeometry(0.035, 0.012, 0.15), dark, 0, 0.054, 0, { parent: g });          // under the shelf
+    const brace = addMesh(new THREE.BoxGeometry(0.03, 0.15, 0.01), dark, 0, 0, 0, { parent: g }); brace.rotation.x = 0.8;
+    const body = staticBody(0.08, 0.14, 0.17, bx, g.position.y, g.position.z, mats.mWall); body.label = 'Shelf bracket'; body.decalParent = g;
+    const Br = { g, body, x: bx, off: false };
+    body.onPea = (p, pt) => {
+      if (Br.off || Sh.state === 'fall' || Sh.state === 'down') return false;
+      Br.off = true; X.world.removeBody(body);
+      flyOff(g, new THREE.Vector3(X.rnd(-0.4, 0.4), X.rnd(0.4, 0.9), -X.rnd(0.8, 1.3)), 0.03);
+      X.sfx.clunk(); X.sfx.creak(); X.award(100, pt);
+      const left = Sh.brackets.filter(b => !b.off);
+      if (left.length) { Sh.state = 'sag'; Sh.pivot = left[0].x; Sh.av += (Br.x < Sh.pivot ? 1 : -1) * 2.5; }
+      else { Sh.state = 'fall'; Sh.vy = 0; X.sfx.creak(); }
+      wakeNear(Sh.c0, 1.2);
+      return true;
+    };
+    Sh.brackets.push(Br);
+  }
+}
+function wakeNear(c, r) { for (const it of X.items) if (!it.gone && it.body.position.distanceTo(c) < r) it.body.wakeUp(); }
+function updateDoorShelf(dt) {
+  const Sh = S.shelf; if (!Sh || Sh.state === 'up' || Sh.state === 'down') return;
+  const G = Sh.G;
+  if (Sh.state === 'sag') {   // swings down on the remaining bracket and settles at a droop
+    const target = (Sh.pivot > Sh.c0.x ? 1 : -1) * 0.16;   // the free end hangs down
+    Sh.av += (-(Sh.a - target) * 70 - Sh.av * 5) * dt; Sh.a += Sh.av * dt;
+    const dx = Sh.c0.x - Sh.pivot;
+    G.position.set(Sh.pivot + dx * Math.cos(Sh.a), Sh.y0 + dx * Math.sin(Sh.a), Sh.c0.z); G.rotation.z = Sh.a;
+  } else {                    // falling: down it goes, tipping forward a little
+    Sh.vy -= 9.8 * dt; G.position.y += Sh.vy * dt; G.position.z -= dt * 0.12;
+    G.rotation.z *= 1 - dt * 2; G.rotation.x = Math.min(0.12, G.rotation.x + dt * 0.25);
+    if (G.position.y <= 0.0125) {
+      G.position.y = 0.0125; G.rotation.set(0, 0, 0); Sh.state = 'down';
+      X.sfx.crash(1); X.shake = Math.max(X.shake || 0, 0.2);
+      for (let i = 0; i < 18; i++) X.puff(new X.THREE.Vector3(G.position.x + X.rnd(-0.6, 0.6), 0.05, G.position.z), 0xd8d0c0, X.rnd(0.04, 0.08), X.rnd(0.6, 1.2), new X.THREE.Vector3(X.rnd(-0.4, 0.4), X.rnd(0.1, 0.4), X.rnd(-0.6, -0.1)), { grow: 3, lift: 0.2 });
+      X.secret('shelf', 1500, '📦 SHELF DOWN! +£150');
+      wakeNear(G.position, 1.2);
+    }
+  }
+  G.updateMatrixWorld(true);
+  for (const [m, b] of Sh.parts) X.syncBodyTo(b, m);
+  if (S.cbox.body) X.syncBodyTo(S.cbox.body, S.cbox.hitBox);
+}
+
+// The toy bins sit snug in their cubes: a bin nudged half in can rattle between the boards for ever. Once one has
+// been shaking about on the spot for a moment, inside the unit, it's damped down and set straight.
+const CUBES = { x0: -2.3, x1: -1.91, z0: -0.55, z1: 0.92, rows: [0.03, 0.4, 0.77, 1.14], pitch: 0.36 };
+function settleBins(dt) {
+  const { CANNON } = X;
+  for (const it of X.items) {
+    if (it.gone || it.name !== 'Toy bin') continue;
+    const b = it.body, p = b.position;
+    if (b.sleepState === CANNON.Body.SLEEPING || p.x > CUBES.x1 + 0.1 || p.z < CUBES.z0 || p.z > CUBES.z1 || p.y > 1.5) { it.jig = null; continue; }
+    const J = it.jig ||= { t: 0, x: p.x, y: p.y, z: p.z };
+    J.t += dt;
+    if (Math.hypot(p.x - J.x, p.y - J.y, p.z - J.z) > 0.04) { it.jig = null; continue; }   // really moving: leave it be
+    if (J.t < 0.5) continue;
+    // stuck shaking in its hole. Balanced on the front edge: tip it out. Otherwise square it up in its cube and let it rest.
+    it.jig = null;
+    if (p.x > CUBES.x1 - 0.04) { b.velocity.set(0.6, 0.2, 0); b.angularVelocity.set(0, 0, -2); continue; }
+    const k = Math.max(0, Math.min(3, Math.round((p.z - (CUBES.z0 + 0.03 + 0.165)) / CUBES.pitch)));
+    const row = CUBES.rows.reduce((a, r) => Math.abs(r + 0.15 - p.y) < Math.abs(a + 0.15 - p.y) ? r : a);
+    b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+    b.quaternion.setFromEuler(0, Math.PI / 2, 0);
+    b.position.set(Math.min(p.x, CUBES.x1 - 0.16), row + 0.151, CUBES.z0 + 0.03 + 0.165 + k * CUBES.pitch);
+    b.sleep(); it.jig = null;
+  }
 }
 
 // ---------- the teddy bears' picnic: rocking chairs, teddies that topple, the tea set ----------
@@ -1099,7 +1192,7 @@ export default {
   secrets: {
     dollhouse: "🏠 Doll's house opened", dolls: '🎀 Every doll off the walls', curtains: '🪟 Curtains pulled down', bulb: '💡 Bulb popped', swing: '🛎️ Lampshade swung',
     bunting: '🔥 Bunting on fire', mirror: '🪞 Mirror smashed', panes: '🪟 Every window pane smashed', poster: '🦖 Rexy poster down', slime: '🟢 Slime bomb on the shelf', drawers: '🎨 Every drawer open',
-    picnic: '🧸 Picnic wrecked (every teddy and the whole tea set down)', chairs: '🪑 Every picnic chair tipped over',
+    picnic: '🧸 Picnic wrecked (every teddy and the whole tea set down)', chairs: '🪑 Every picnic chair tipped over', shelf: '📦 Shelf over the door brought down',
   },
   sun: { pos: [1.2, 6, -4], target: [0, 0, 0], intensity: 1.35, color: 0xfff2e0 },
   hemi: { sky: 0xfff0f6, ground: 0x8a7a84, intensity: 1.0 },
@@ -1294,12 +1387,8 @@ export default {
       addMesh(new THREE.PlaneGeometry(0.2, 0.75), std(0xffffff, { map: growTex(X), roughness: 1 }), (dx0 + dx1) / 2, 1.2, z - 0.052, { ry: Math.PI, cast: false });
       addMesh(new THREE.PlaneGeometry(0.2, 0.075), std(0xffffff, { map: nameTex(X) }), (dx0 + dx1) / 2, 1.68, z - 0.052, { ry: Math.PI, cast: false });
       // teal shelf over the door, with stored boxes
-      board(-0.8, 0.4, z - 0.17, z, 2.08, teal, 0.025);
-      for (const x of [-0.7, 0.3]) addMesh(new THREE.BoxGeometry(0.02, 0.1, 0.15), std(0x1c1c1e), x, 2.02, z - 0.09, { cast: false });
-      const card = std(0xc8a06a, { roughness: 0.9 });
-      staticBox(0.22, 0.12, 0.14, -0.6, 2.14, z - 0.09, card, mats.mWall);
-      staticBox(0.16, 0.18, 0.12, -0.35, 2.17, z - 0.08, std(0xd8b880, { roughness: 0.9 }), mats.mWall);
       hideClappyInBox(X, 0.12, 2.08, z - 0.09);
+      buildDoorShelf(X, z, teal);
 
       // wall shelves between the door and the chimney breast
       const sx0 = 0.45, sx1 = 1.45;
@@ -1390,6 +1479,8 @@ export default {
     updateLamp(dt);
     updateCurtains(dt);
     updateClappyBox(dt);
+    updateDoorShelf(dt);
+    settleBins(dt);
     if (!S.tubSet) {   // the slime tub never tips over (a low hit would flip it off the shelf): it only slides, and not far
       S.tubSet = true;
       S.tub = X.items.find(it => it.name === 'Slime tub');
