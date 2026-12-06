@@ -165,12 +165,32 @@ function cardHTML(g) {
     </div>
   </article>`;
 }
+// Cards are grouped by the game they belong to, so a game's own logo stands
+// above its levels. A Rexy Racer level is any entry that runs the shared racer
+// engine, so new levels join the group on their own with no games.json change.
+const GROUPS = [
+  { id: "racer", name: "Rexy Racer", logo: "art/rexy-racer-logo.webp",
+    test: (g) => /(^|\/)games\/racer\//.test(g.url || "") },
+];
+const groupOf = (g) => GROUPS.find((gr) => gr.test(g)) || null;
+
 function renderGrid() {
   if (!GAMES.length) {
-    el.grid.innerHTML = `<div class="placeholder muted">No games in games.json yet.</div>`;
+    el.grid.innerHTML = `<div class="grid"><div class="placeholder muted">No games in games.json yet.</div></div>`;
     return;
   }
-  el.grid.innerHTML = GAMES.map(cardHTML).join("");
+  // keep games.json's order, and each group's place is where its first level sits
+  const buckets = [];
+  for (const g of GAMES) {
+    const gr = groupOf(g);
+    let b = buckets.find((x) => x.group === gr);
+    if (!b) buckets.push((b = { group: gr, games: [] }));
+    b.games.push(g);
+  }
+  el.grid.innerHTML = buckets.map((b) => `<section class="gamegroup">
+      ${b.group ? `<img class="grouplogo" src="${esc(b.group.logo)}" alt="${esc(b.group.name)}">` : ""}
+      <div class="grid">${b.games.map(cardHTML).join("")}</div>
+    </section>`).join("");
   el.grid.querySelectorAll(".gcard").forEach((c) => {
     c.onclick = () => {
       if (c.dataset.soon) return;
@@ -333,7 +353,7 @@ function consumeAuthHash() {
     GAMES = await (await fetch("games.json", { cache: "no-cache" })).json();
   } catch (e) {
     GAMES = [];
-    el.grid.innerHTML = `<div class="placeholder muted">Could not read games.json — ${esc(e.message)}</div>`;
+    el.grid.innerHTML = `<div class="grid"><div class="placeholder muted">Could not read games.json — ${esc(e.message)}</div></div>`;
   }
   renderGrid();
 

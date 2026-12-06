@@ -68,6 +68,14 @@
   display:grid; gap:18px;
   grid-template-columns:repeat(auto-fill, minmax(240px, 1fr));
 }
+
+/* one game's levels, under that game's own logo */
+.gamegroup{margin:0 0 30px;}
+.gamegroup .grouplogo{
+  display:block; width:min(430px,72%); height:auto; margin:2px 0 14px;
+  filter:drop-shadow(0 3px 5px rgba(0,0,0,.45));
+}
+@media (max-width:640px){ .gamegroup .grouplogo{width:min(300px,86%);} }
 .placeholder{
   grid-column:1/-1; padding:40px; text-align:center; font-size:.85rem;
   border:1px dashed var(--border); border-radius:12px;

@@ -846,25 +846,14 @@ async function postRun(q){
 // The Rexy Players kit: one menu and controls system for the whole arcade.
 // ============================================================
 
-// Anyone who played the old Rexy Racer set their feel with a "wheel sensitivity"
-// slider. The kit keeps sensitivity per player instead, so the first time this
-// build runs we hand the old value over to both players, snapped to the kit's
-// nearest step so its +/- buttons carry on from there. Done once: after that the
-// kit's own saved settings win.
-(function carrySens(){
-  const KEY='rexyracer.controls';
-  if(store.get(KEY,null)!==null) return;          // the kit has settings already
-  const old=parseFloat(store.get('rexySens','1'));
-  if(!(old>0)||old===1) return;                   // nothing worth carrying
-  const STEPS=[0.25,0.35,0.5,0.7,0.85,1,1.25,1.5,2,2.5,3];
-  let best=STEPS[0];
-  for(const v of STEPS) if(Math.abs(v-old)<Math.abs(best-old)) best=v;
-  store.set(KEY, JSON.stringify({p:[{sens:best},{sens:best}]}));
-})();
-
+// The old Rexy Racer had its own "wheel sensitivity" slider, and this used to
+// hand that value over to the kit. Rob has since asked that every game and
+// every device start at x1, which the kit now does for itself, so there is
+// nothing left to carry: the Sensitivity row in Controls is the only dial.
 rp = createPlayers({
   id:'rexyracer', canvas:cv, mode:'move', players:2,
-  title:'Rexy Racer', mouseWord:'Mouse or Rexy Wheels',
+  title:'Rexy Racer', logo:'rexy-racer-logo.webp',   // the kit shows the logo instead of the name; title is still the alt text
+  mouseWord:'Mouse or Rexy Wheels',
   actions:[],                       // Rexy Racer has no buttons: the wheels are everything
   moveFilter:moveFilter,            // keep the racer's own pointer-warp guard
   howTo:howTo, controlsLineAt:1,
