@@ -22,17 +22,17 @@ The goal: **any controller, against any controller, on as many devices as possib
       moves; the same for **↕ axis**. Bound axes are read straight, with no deadband and no curve: how far is how fast;
     - **🎡 Rexy Wheels (joystick)** (1.6.2): one click sets up Rexy Wheels in joystick mode: axis 3 pans, axis 4 tilts,
       3× a thumb stick's speed (`rexyAxes`, `rexySpeed`), joystick button 0 does the first action and button 2 the
-      second (`rexyButtons`). It has its own Sensitivity;
+      second (`rexyButtons`). It has its own Sensitivity: ×1 there means 3× the joystick input;
     - **⊘ Null drift** (1.6.3): some controllers (Rexy Wheels) read a hair off zero when still. With bound axes, click it
-      and keep the controls still for a second: the kit measures the wobble and ignores that much either side (with a
-      small margin, and no jump past it);
+      and keep the controls still for a second: the kit takes the biggest reading it saw and ignores exactly that much either side
+      (0.12 at rest → ±0.12), with no jump past it;
     - mouse: movement, with click to grab the cursor;
     - touch: thumb stick, or drag the screen.
   - **Movement options for every device:**
     - **↔ Flip** and **↕ Flip** reverse a direction;
     - **⤡ Swap** swaps across and up/down (handy for a Rexy Wheel fitted the other way round);
     - **Sensitivity** (− / +, 0.1 to 5) for every device, in every game. Each device keeps its own, so a player's mouse,
-      pad and keys can each be set differently.
+      pad and keys can each be set differently. Everything starts at ×1 (1.6.5 reset any saved values to ×1 once).
   - **Actions** (fire, zoom, jump…): any key, any mouse button, any pad button or trigger, plus on-screen buttons
     for touch.
 - **🎮 One pad, two players** (game decks only: the button shows on a Steam Deck, ROG Ally or Legion Go, or when the game sets `sharedPad: true`; `sharedPad: false` hides it everywhere): P1 has the left stick, D-pad and left shoulder buttons; P2 has the right
