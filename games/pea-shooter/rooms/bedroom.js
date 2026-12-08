@@ -9,9 +9,22 @@
 //    💡 / 🛎️ Lamp — pop the pendant bulb, swing the shade
 //    🪟 Blinds  — keep hitting the window blinds until they come down (daylight floods in)
 //    🖼️ Posters — two hits and a poster comes off the wall; get them all
-//    🎸 Guitar  — shoot off both brackets and it drops onto the bed; 3 hits on the strings in a row and it plays a riff
+//    🎸 Guitar  — hangs by its strap on the east wall (between the window and the wardrobes): shoot both sides of the strap and it smashes on the floor;
+//                 3 hits on the strings in a row and it plays a riff
+//    🧊 Slushie — the machine on the bedside table: 3 hits on the right-hand side of its lid unscrew it (a quarter turn
+//                 anticlockwise each) and it pops off; then every hit on the machine = 3 frozen peas (∞)
+//    🌀 Fan     — "The Rexys" poster is pinned to the east wall, the tower fan stands just along from it. Shoot out the fan's
+//                 3 feet and it falls on its face in front of the poster; then shoot the poster's 4 pins: it's sucked onto
+//                 the fan's back, shredded to confetti and the fan blows up (+£250). Poster down first: the fan just blows
+//                 it away across the room (+£30)
+//    🪑 Chair   — the swivel chair in front of the desk: peas spin it, the 2nd frozen pea tips it over into the desk
+//    🗄️ Drawers — the desk drawers slide open when shot (harmless). Open one, then tip the chair into it: it's smashed
+//                 off and spills its books, wallet and phone on the floor (+£100). Then smash the fish bowl: the water
+//                 ruins the lot (+£150)
+//    👖 Clothes — jeans and jumpers on the wardrobe rails: shoot each one off its hanger (+£30 each)
 //    🔴 Neon    — the Rexy Arcade sign over the TV: every letter can be shot out; all ten for the bonus
 //  Wardrobe doors: a frozen pea on the handle opens them (hidden valuables inside).
+//  Clappy: on a wardrobe's top shelf, behind two storage boxes (every wardrobe has a pair; 3 frozen peas knock one off).
 // =====================================================================
 let X = null;                      // the game's toolkit, kept from build()
 const S = {};                      // puzzle state
@@ -196,6 +209,7 @@ function smashBowl(trophy) {
   const f = X.spawn({ t: 'goldfish', x: c.x, y: B.top, z: c.z + 0.05, rot: Math.random() * 6, optional: true });
   f.lastOwner = X.actor; S.fish = { it: f, t: 0, next: 0.3 };
   X.secret('fishbowl', 2000, '🐠 FISH BOWL SMASHED! +£200');
+  soakSpill();
 }
 
 function buildComputer(X, top) {
@@ -385,9 +399,7 @@ function updateShelfTrophy(dt) {
   }
 }
 
-// ---------- the guitar over the bed ----------
-// Hangs on two wall brackets. Shoot one off and it swings down on the other; shoot both and it drops onto the bed.
-// Three hits on the strings in a row: a strum each, then it plays a riff (bonus).
+// ---------- the guitar: sounds + model (it hangs by its strap: see buildStrapGuitar) ----------
 const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
 function pluck(midi, delay = 0, vol = 0.07, dur = 0.9) {
   X.tone(NOTE(midi), dur, { type: 'sawtooth', vol, delay }); X.tone(NOTE(midi) * 2, dur * 0.6, { type: 'triangle', vol: vol * 0.6, delay });
@@ -426,62 +438,6 @@ function guitarModel(X) {   // length along local x (headstock at +x), face towa
   const strM = std(0xf0f0f0, { metalness: 0.8, roughness: 0.3, emissive: 0x333333 });
   for (let i = 0; i < 6; i++) addMesh(new THREE.BoxGeometry(0.78, 0.0018, 0.0018), strM, 0.02, -0.0175 + i * 0.007, 0.034, { parent: g, cast: false });
   return g;
-}
-function buildGuitar(X) {
-  const { THREE, std, addMesh, staticBody, mats, scene } = X, wx = -3 + 0.045, y = 2.0, cz = 0.0;
-  const G = guitarModel(X); G.position.set(wx, y, cz); G.rotation.y = Math.PI / 2; scene.add(G);   // headstock towards -z, face into the room
-  const hit = [];   // [helper, body]: bodies follow helpers inside G
-  const hb = (sx, sy, sz, lx, ly, lz, label, onPea) => {
-    const o = new THREE.Object3D(); o.position.set(lx, ly, lz); G.add(o);
-    const b = staticBody(sx, sy, sz, 0, 0, 0, mats.mWall); b.label = label; b.onPea = onPea; b.decalParent = G; hit.push([o, b]); return b;
-  };
-  const Gt = S.guitar = { G, hit, brackets: [], state: 'up', a: 0, av: 0, streak: 0, lastStrum: -9, pv: null };
-  hb(0.8, 0.07, 0.03, 0.02, 0, 0.035, 'Guitar strings', (p, pt) => { stringHit(pt); return true; });
-  hb(0.56, 0.38, 0.045, -0.24, 0, 0, 'Guitar', () => { Gt.streak = 0; X.sfx.clunk(); pluck(40, 0, 0.03, 0.5); return true; });
-  hb(0.64, 0.056, 0.03, 0.26, 0, 0.005, 'Guitar neck', () => { Gt.streak = 0; X.sfx.tick(); return true; });
-  G.updateMatrixWorld(true); for (const [o, b] of hit) X.syncBodyTo(b, o);
-  const dark = std(0x111111, { roughness: 0.4 });
-  for (const [lx, ly] of [[0.25, -0.03], [-0.3, -0.19]]) {   // under the neck, under the body
-    const bz = cz - lx, by = y + ly - 0.012;
-    const g = new THREE.Group(); g.position.set(-3 + 0.03, by, bz); scene.add(g);
-    addMesh(new THREE.BoxGeometry(0.06, 0.02, 0.035), dark, 0, 0, 0, { parent: g });
-    addMesh(new THREE.BoxGeometry(0.01, 0.04, 0.035), dark, 0.03, 0.02, 0, { parent: g });
-    addMesh(new THREE.BoxGeometry(0.008, 0.08, 0.05), dark, -0.028, -0.02, 0, { parent: g });
-    const body = staticBody(0.09, 0.08, 0.08, g.position.x + 0.01, by - 0.025, bz, mats.mWall); body.label = 'Guitar bracket'; body.decalParent = g;
-    const Br = { g, body, z: bz, y: by, off: false };
-    body.onPea = (p, pt) => {
-      if (Br.off || Gt.state === 'fall') return false;
-      Br.off = true; X.world.removeBody(body); flyAway(g, new THREE.Vector3(X.rnd(0.6, 1.1), X.rnd(0.4, 0.9), X.rnd(-0.4, 0.4)));
-      X.sfx.clunk(); X.award(100, pt);
-      const left = Gt.brackets.filter(q => !q.off);
-      if (left.length) {   // swings down on the one that's left
-        const k = left[0]; Gt.pv = new THREE.Group(); Gt.pv.position.set(wx, k.y + 0.012, k.z); scene.add(Gt.pv); Gt.pv.attach(G);
-        Gt.state = 'sag'; Gt.target = Math.sign(Br.z - k.z) * 0.45; Gt.av = Gt.target * 4; X.sfx.creak(); pluck(40, 0, 0.05, 0.8);
-      } else dropGuitar();
-      return true;
-    };
-    Gt.brackets.push(Br);
-  }
-}
-function dropGuitar() {
-  const Gt = S.guitar, G = Gt.G, { THREE } = X;
-  Gt.state = 'fall';
-  for (const [, b] of Gt.hit) X.world.removeBody(b);
-  G.updateMatrixWorld(true);
-  const p = G.getWorldPosition(new THREE.Vector3()), q = G.getWorldQuaternion(new THREE.Quaternion());
-  (G.parent || X.scene).remove(G);
-  const it = X.spawn({ t: 'guitar', x: p.x, y: p.y, z: p.z, rot: 0, optional: true });
-  it.body.position.set(p.x + 0.03, p.y, p.z); it.body.quaternion.set(q.x, q.y, q.z, q.w);
-  it.body.velocity.set(0.25, 0, 0); it.body.angularVelocity.set(X.rnd(-1, 1), 0, X.rnd(-2, 2)); it.body.wakeUp();
-  it.lastOwner = X.actor; Gt.item = it;
-  X.sfx.creak(); CHORDS[0].forEach((n, i) => pluck(n - 1 + (i % 2), i * 0.01, 0.04, 0.6));   // a sour twang on the way down
-  X.secret('guitar', 500, '🎸 GUITAR OFF THE WALL! +£50');
-}
-function updateGuitar(dt) {
-  const Gt = S.guitar; if (!Gt || Gt.state !== 'sag') return;
-  Gt.av += (-(Gt.a - Gt.target) * 40 - Gt.av * 3) * dt; Gt.a += Gt.av * dt;
-  Gt.pv.rotation.x = Gt.a; Gt.pv.updateMatrixWorld(true);
-  for (const [o, b] of Gt.hit) X.syncBodyTo(b, o);
 }
 // a fallen guitar still strums when you hit its strings
 function guitarItemHit(it, p, pt) {
@@ -566,31 +522,607 @@ function updateNeon(dt) {
   N.pink.intensity = 1.6 * pinkOn / 4; N.yellow.intensity = 0.9 * yelOn / 6;
 }
 
-// ---------- furniture helpers ----------
-// Clappy hides in a hole in the wall behind the TV-static poster over the sofa. The poster is pinned on well: it
-// takes 3 frozen peas to tear it down, and ordinary peas just bounce off it (no clues).
-function hideClappyBehindPoster(X, poster, wallZ) {
-  const { THREE, addMesh, staticBody, mats } = X, { x, y } = poster.position;
-  addMesh(new THREE.CircleGeometry(0.15, 28), X.std(0x0a0608, { roughness: 1 }), x, y, wallZ - 0.002, { ry: Math.PI, cast: false });   // the hole
-  const C = X.hideClappy(x, y - 0.01, wallZ - 0.006, Math.PI, 0.24);
-  const body = staticBody(0.46, 0.65, 0.02, x, y, wallZ - 0.024, mats.mWall);
-  body.label = 'Poster';
-  let hits = 0;
-  body.onPea = (p) => {
-    if (p.kind === 'f' && ++hits >= 3) {
-      S.posterFall = { m: poster, vy: 0, done: false };
-      X.world.removeBody(body); X.sfx.creak(); C.reveal();
-    }
+// ---------- the wardrobes' top shelves: two stacked storage boxes in each, Clappy behind one pair ----------
+// Every box rattles the same when hit; it takes 3 frozen peas to knock one off the shelf (no clues which).
+function buildShelfBoxes(X, ux, z0, k, withClappy) {
+  const { THREE, std, addMesh, staticBody, mats } = X, x = ux + 0.8, d = 0.18, zc = z0 + 0.02 + d / 2;   // the right-hand end (an open door would hide the left from the guns)
+  const card = std(0xb8925a, { roughness: 0.9 }), tape = std(0xd8c8a0, { roughness: 0.6 });
+  const mk = (y0, h, label) => {
+    const g = new THREE.Group(); g.position.set(x, y0 + h / 2, zc); X.scene.add(g);
+    addMesh(new THREE.BoxGeometry(0.3, h, d), card, 0, 0, 0, { parent: g });
+    addMesh(new THREE.BoxGeometry(0.31, 0.03, 0.004), tape, 0, h / 2 - 0.03, -d / 2 - 0.002, { parent: g, cast: false });
+    addMesh(new THREE.PlaneGeometry(0.12, 0.05), std(0xffffff, { map: boxLabel(X, label), roughness: 0.8 }), 0.05, -0.02, -d / 2 - 0.003, { parent: g, ry: Math.PI, cast: false });
+    const b = staticBody(0.3, h, d, x, y0 + h / 2, zc, mats.mWall); b.label = 'Storage box'; b.decalParent = g;
+    const Bx = { g, b, h, y0, z: zc, hits: 0, t: 9, off: false };
+    b.onPea = (p) => { shelfBoxHit(Bx, p); return true; };
+    return Bx;
+  };
+  const lo = mk(1.6, 0.17, ['LEGO', 'CABLES', 'OLD GAMES'][k]), hi = mk(1.77, 0.18, ['XMAS', 'CARDS', 'MISC'][k]);
+  lo.above = hi;
+  (S.sboxes ||= []).push(lo, hi);
+  if (withClappy) {   // he stands on an old shoebox at the back, just high enough to be seen once the boxes are gone
+    addMesh(new THREE.BoxGeometry(0.26, 0.08, 0.16), std(0x2a2a2a, { roughness: 0.8 }), x, 1.64, z0 + 0.3);
+    const C = X.hideClappy(x, 1.81, z0 + 0.27, Math.PI, 0.22);
+    lo.clappy = hi.clappy = C;
+  }
+}
+const boxLabel = (X, t) => once('blabel' + t, () => X.canvasTex(128, 52, (g, w, h) => { g.fillStyle = '#f4efe2'; g.fillRect(0, 0, w, h); g.fillStyle = '#222'; g.font = 'bold 22px Marker Felt, Comic Sans MS, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, w / 2, h / 2); }));
+function shelfBoxHit(Bx, p) {
+  if (Bx.off) return;
+  Bx.t = 0; X.sfx.clunk();
+  if (p.kind !== 'f' || ++Bx.hits < 3) return;
+  knockBox(Bx, p.body.velocity);
+}
+function knockBox(Bx, v) {
+  Bx.off = true; X.world.removeBody(Bx.b); X.scene.remove(Bx.g);
+  const it = X.spawn({ t: 'storebox', x: Bx.g.position.x, y: Bx.y0 + 0.003, z: Bx.z, rot: 0, o: { h: Bx.h }, optional: true });
+  if (it) { it.body.velocity.set(v.x * 0.08, 0.6, -1.1); it.body.angularVelocity.set(-3, X.rnd(-1, 1), 0); it.lastOwner = X.actor; }
+  X.sfx.pop();
+  if (Bx.clappy) Bx.clappy.reveal();
+  if (Bx.above && !Bx.above.off) knockBox(Bx.above, { x: 0 });   // the top box comes down with it
+}
+function updateShelfBoxes(dt) {
+  for (const Bx of S.sboxes || []) if (!Bx.off && Bx.t < 0.4) { Bx.t += dt; const k = 1 - Bx.t / 0.4; Bx.g.rotation.y = Math.sin(Bx.t * 55) * 0.05 * k; Bx.g.position.z = Bx.z + Math.abs(Math.sin(Bx.t * 30)) * 0.008 * k; }
+}
+
+// ---------- 🧊 the slushie machine on the bedside table ----------
+// Unscrew its lid: each hit on the right-hand side of it (as you see it) turns it a quarter turn anticlockwise; on the
+// third it pops off. After that every hit on the machine gives 3 frozen peas (∞, a quarter-second apart).
+function buildSlushie(X, x, y, z) {
+  const { THREE, std, addMesh, staticBody, mats } = X;
+  const G = new THREE.Group(); G.position.set(x, y, z); G.rotation.y = Math.PI / 2; X.scene.add(G);   // front faces +x, into the room
+  const o = { parent: G }, dark = std(0x1b1b24, { roughness: 0.4 });
+  addMesh(new THREE.BoxGeometry(0.24, 0.13, 0.22), dark, 0, 0.065, 0, o);
+  addMesh(new THREE.BoxGeometry(0.16, 0.012, 0.06), std(0x9aa0aa, { metalness: 0.7, roughness: 0.3 }), 0, 0.006, 0.13, o);    // drip tray
+  addMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8), std(0xe0283a), 0, 0.12, 0.125, o);                                // tap
+  const lbl = once('slushLbl', () => X.canvasTex(128, 40, (g, w, h) => { g.fillStyle = '#0a3a8a'; g.fillRect(0, 0, w, h); g.fillStyle = '#7ff3ff'; g.font = '900 26px Arial Black, Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SLUSH!', w / 2, h / 2 + 1); }));
+  addMesh(new THREE.PlaneGeometry(0.16, 0.05), std(0xffffff, { map: lbl, emissive: 0x0a2a5a }), 0, 0.075, 0.111, { ...o, cast: false });
+  addMesh(new THREE.BoxGeometry(0.18, 0.19, 0.15), std(0x2f8cff, { roughness: 0.6, emissive: 0x0a3a8a, emissiveIntensity: 0.8 }), 0, 0.23, 0, o);
+  addMesh(new THREE.BoxGeometry(0.2, 0.26, 0.17), std(0xd8f0ff, { roughness: 0.05, transparent: true, opacity: 0.3, depthWrite: false }), 0, 0.26, 0, { ...o, cast: false });
+  const paddle = new THREE.Group(); paddle.position.set(0, 0.26, 0); G.add(paddle);
+  addMesh(new THREE.BoxGeometry(0.15, 0.015, 0.004), std(0xffffff), 0, 0, 0, { parent: paddle, cast: false });
+  const lid = new THREE.Group(); lid.position.set(0, 0.405, 0); G.add(lid);
+  addMesh(new THREE.BoxGeometry(0.215, 0.035, 0.185), std(0xf4f4f8, { roughness: 0.3 }), 0, 0, 0, { parent: lid });
+  addMesh(new THREE.CylinderGeometry(0.02, 0.025, 0.03, 12), std(0x2f8cff), 0, 0.03, 0, { parent: lid });
+  addMesh(new THREE.BoxGeometry(0.075, 0.004, 0.02), std(0x2f8cff), 0.06, 0.0195, 0, { parent: lid, cast: false });   // a blue stripe: you can see it turn
+  addMesh(new THREE.TorusGeometry(0.1, 0.004, 4, 24), std(0xb8c0cc, { metalness: 0.6 }), 0, -0.016, 0, { parent: lid, rx: Math.PI / 2, cast: false });   // the thread
+  const glow = new THREE.PointLight(0x4aa8ff, 0.6, 1.2, 1.5); glow.position.set(0, 0.3, 0.15); G.add(glow);
+  const tank = staticBody(0.22, 0.36, 0.24, x, y + 0.18, z, mats.mWall); tank.label = 'Slushie machine'; tank.decalParent = G;
+  const lb = staticBody(0.24, 0.075, 0.26, x, y + 0.405, z, mats.mWall); lb.label = 'Slushie lid';   // (a touch bigger than the lid: it's the target)
+  const Sl = S.slush = { G, lid, paddle, lb, x, z, lidOff: false, cool: 0, turns: 0, turn: null, wob: 9 };
+  lb.onPea = (p, pt) => {
+    if (Sl.lidOff) return false;
+    // which side did it hit, as the shooter sees it? right of centre turns it (a quarter turn anticlockwise)
+    const v = p.body.velocity, rl = Math.hypot(v.x, v.z) || 1, side = ((pt.x - x) * -v.z + (pt.z - z) * v.x) / rl;
+    if (side < 0.012 || Sl.turn) { Sl.wob = 0; X.sfx.tick(); return true; }
+    Sl.turns++; Sl.turn = { t: 0, from: lid.rotation.y }; Sl.popV = v.clone(); X.sfx.creak(); X.award(50, pt, ['', '🧊 ¼ turn…', '🧊 ½ turn…', '🧊 ¾…'][Sl.turns] || '');
+    return true;
+  };
+  tank.onPea = (p, pt) => {
+    if (!Sl.lidOff || Sl.cool > 0) { X.sfx.clunk(); return true; }
+    Sl.cool = 0.25;
+    const who = p.owner || X.players[0];
+    for (let i = 0; i < 3; i++) who.ammo.unshift('f');
+    X.floatText('+3 ❄', pt, 'big'); X.sfx.frost(); X.renderPod(who);
+    for (let i = 0; i < 6; i++) X.puff(pt, 0x7fc8ff, 0.03, 0.8, new THREE.Vector3(X.rnd(0, 0.5), X.rnd(0.1, 0.5), X.rnd(-0.3, 0.3)));
     return true;
   };
 }
-function updatePoster(dt) {
-  const P = S.posterFall; if (!P || P.done) return;
-  P.vy -= 9.8 * dt * 0.6; P.m.position.y += P.vy * dt;            // flutters down (paper: falls slower)
-  P.m.rotation.x = Math.min(0.35, P.m.rotation.x + dt * 0.5);      // tipping away from the wall as it goes
-  P.m.position.z -= dt * 0.05;
-  if (P.m.position.y < 0.32) { P.m.position.y = 0.32; P.done = true; }
+function updateSlushie(dt) {
+  const Sl = S.slush; if (!Sl) return; Sl.cool -= dt; Sl.paddle.rotation.y += dt * 3;
+  if (Sl.lidOff) return;
+  if (Sl.turn) {   // a quarter turn anticlockwise (seen from above), rising a touch up its thread
+    const T = Sl.turn; T.t += dt; const k = Math.min(1, T.t / 0.3), e = 1 - (1 - k) * (1 - k);
+    Sl.lid.rotation.y = T.from + Math.PI / 2 * e; Sl.lid.position.y = 0.405 + (Sl.turns - 1 + e) * 0.005;
+    if (k >= 1) { Sl.turn = null; if (Sl.turns >= 3) popSlushLid(); }
+  }
+  if (Sl.wob < 0.4) { Sl.wob += dt; Sl.lid.rotation.z = Math.sin(Sl.wob * 50) * 0.03 * (1 - Sl.wob / 0.4); }
 }
+function popSlushLid() {
+  const Sl = S.slush, { THREE } = X, v = Sl.popV || new THREE.Vector3(), pt = Sl.lid.getWorldPosition(new THREE.Vector3());
+  Sl.lidOff = true; X.world.removeBody(Sl.lb);
+  flyAway(Sl.lid, new THREE.Vector3(v.x * 0.1 + 0.3, X.rnd(1.3, 1.8), v.z * 0.1));
+  X.sfx.pop(); for (let i = 0; i < 10; i++) X.puff(pt, 0xcfeaff, 0.03, 0.8, new THREE.Vector3(X.rnd(-0.3, 0.3), X.rnd(0.3, 0.8), X.rnd(-0.3, 0.3)));
+  X.secret('slushie', 500, '🧊 SLUSHIE MACHINE OPEN! ∞ frozen peas! +£50');
+}
+
+// ---------- 👖🧶 clothes on the wardrobe rails: jeans and jumpers on hangers. Shoot one off its hanger: +£30 ----------
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+const knitTex = (X, col, stripe) => once('knit' + col + stripe, () => X.canvasTex(64, 64, (g, w, h) => {
+  g.fillStyle = hex(col); g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 4) { g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(x, 0, 1, h); g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(x + 2, 0, 1, h); }
+  if (stripe) { g.fillStyle = stripe; g.fillRect(0, 22, w, 8); g.fillRect(0, 36, w, 4); }
+}));
+const denimTex = (X, col) => once('denim' + col, () => X.canvasTex(64, 128, (g, w, h) => {
+  g.fillStyle = hex(col); g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.08)'; g.fillRect(Math.random() * w, Math.random() * h, 2, 1); }
+  const gr = g.createRadialGradient(w / 2, h * 0.45, 2, w / 2, h * 0.45, 30); gr.addColorStop(0, 'rgba(255,255,255,.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);   // faded knee
+  g.strokeStyle = 'rgba(230,170,60,.7)'; g.setLineDash([3, 2]); g.lineWidth = 1; g.beginPath(); g.moveTo(5, 0); g.lineTo(5, h); g.moveTo(w - 5, 0); g.lineTo(w - 5, h); g.moveTo(0, h - 8); g.lineTo(w, h - 8); g.stroke();
+}));
+function buildGarment(X, kind, col, x, z, ry, stripe) {
+  const { THREE, std, addMesh, staticBody, mats } = X, rail = 1.45;
+  const hg = new THREE.Group(); hg.position.set(x, rail, z); hg.rotation.y = ry; X.scene.add(hg);   // the hanger (stays on the rail)
+  const wire = std(0xcfd3d8, { metalness: 0.8, roughness: 0.3 });
+  addMesh(new THREE.TorusGeometry(0.022, 0.003, 4, 10, Math.PI * 1.2), wire, 0, 0.0, 0, { parent: hg, rz: -0.3, cast: false });
+  addMesh(new THREE.BoxGeometry(0.38, 0.008, 0.008), wire, 0, -0.075, 0, { parent: hg, cast: false });
+  for (const s of [-1, 1]) addMesh(new THREE.BoxGeometry(0.2, 0.006, 0.006), wire, s * 0.095, -0.047, 0, { parent: hg, rz: s * -0.33, cast: false });
+  const g = new THREE.Group(); g.position.set(x, rail, z); g.rotation.y = ry; X.scene.add(g);      // the garment (falls)
+  const o = { parent: g };
+  if (kind === 'jumper') {
+    const m = std(0xffffff, { map: knitTex(X, col, stripe), roughness: 1 }), rib = std(new THREE.Color(col).multiplyScalar(0.7), { roughness: 1 });
+    addMesh(new THREE.BoxGeometry(0.38, 0.46, 0.03), m, 0, -0.31, 0, o);
+    for (const s of [-1, 1]) {
+      addMesh(new THREE.BoxGeometry(0.085, 0.46, 0.028), m, s * 0.235, -0.31, 0, { ...o, rz: s * 0.06 });
+      addMesh(new THREE.BoxGeometry(0.085, 0.04, 0.03), rib, s * 0.25, -0.555, 0, { ...o, rz: s * 0.06 });
+    }
+    addMesh(new THREE.BoxGeometry(0.38, 0.05, 0.034), rib, 0, -0.56, 0, o);
+    addMesh(new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI), rib, 0, -0.075, 0.012, { ...o, rz: Math.PI });   // neckline
+  } else {
+    const m = std(0xffffff, { map: denimTex(X, col), roughness: 0.95 });
+    addMesh(new THREE.CylinderGeometry(0.022, 0.022, 0.36, 10), m, 0, -0.08, 0, { ...o, rz: Math.PI / 2 });   // folded over the bar
+    for (const s of [-1, 1]) addMesh(new THREE.BoxGeometry(0.17, 0.46, 0.04), m, s * 0.09, -0.32, 0, o);
+    addMesh(new THREE.BoxGeometry(0.01, 0.46, 0.042), std(new THREE.Color(col).multiplyScalar(0.6)), 0, -0.32, 0, { ...o, cast: false });
+  }
+  const at = new THREE.Object3D(); at.position.set(0, -0.31, 0); g.add(at); g.updateMatrixWorld(true);
+  const b = staticBody(0.46, 0.5, 0.05, 0, 0, 0, mats.mStatic); X.syncBodyTo(b, at); b.label = kind === 'jumper' ? 'Jumper' : 'Jeans'; b.decalParent = g;
+  const Gm = { g, b, at, kind, state: 'hung', vy: 0 };
+  b.onPea = (p, pt) => {
+    if (Gm.state !== 'hung') return false;
+    Gm.state = 'fall'; X.world.removeBody(b); X.sfx.swing();
+    X.award(300, pt, (kind === 'jumper' ? '🧶' : '👖') + ' +£30');
+    return true;
+  };
+  (S.clothes ||= []).push(Gm);
+}
+function updateClothes(dt) {
+  for (const Gm of S.clothes || []) {
+    if (Gm.state !== 'fall') continue;
+    Gm.vy -= 9.8 * dt; Gm.g.position.y += Gm.vy * dt;
+    Gm.g.rotation.x = Math.min(0.5, Gm.g.rotation.x + dt * 0.8);
+    if (Gm.g.position.y - 0.6 <= 0.1) {   // in a heap on the wardrobe floor
+      Gm.state = 'down'; Gm.g.position.y = 0.13; Gm.g.rotation.set(-Math.PI / 2 + X.rnd(-0.2, 0.2), Gm.g.rotation.y + X.rnd(-0.6, 0.6), 0, 'YXZ');
+      Gm.g.scale.set(0.9, 0.55, 1); X.sfx.tick();
+    }
+  }
+}
+
+// ---------- 🌀 the tower fan + "The Rexys" poster on the east wall just along from it ----------
+// The fan stands on three feet, blowing towards the poster: shoot all three out and it falls on its face in front of the
+// poster (still running: now it sucks in through its back). The poster is pinned at its four corners: shoot all four pins
+// and it comes down. Fan down first: the poster's sucked onto its back, shredded to confetti all over the room and the
+// fan blows up (+£250). Poster down first: the fan just blows it away across the room (+£30).
+function buildFan(X, x, z) {
+  const { THREE, std, addMesh, staticBody, mats } = X;
+  const G = new THREE.Group(); G.position.set(x, 0, z - 0.07); X.scene.add(G);   // pivot: the front edge of the base (it falls on its face)
+  const F = new THREE.Group(); F.position.set(0, 0, 0.07); F.rotation.y = Math.PI; G.add(F);   // the fan itself, front (+z local) facing -z
+  const o = { parent: F }, body = std(0xeeeef2, { roughness: 0.35 }), grey = std(0xb8b8c4, { roughness: 0.5 }), led = new THREE.MeshBasicMaterial({ color: 0x6ae0ff });
+  addMesh(new THREE.CylinderGeometry(0.02, 0.025, 0.12, 10), grey, 0, 0.12, 0, o);                       // neck
+  const col = addMesh(new THREE.CapsuleGeometry(0.085, 0.66, 6, 16), body, 0, 0.6, 0, o); col.scale.z = 0.8;
+  const grille = std(0x5a5a68, { metalness: 0.5, roughness: 0.4 });
+  for (let i = -3; i <= 3; i++) addMesh(new THREE.BoxGeometry(0.008, 0.6, 0.01), grille, i * 0.018, 0.6, 0.066, { ...o, cast: false });
+  addMesh(new THREE.BoxGeometry(0.13, 0.6, 0.004), std(0x0a0a10), 0, 0.6, 0.058, { ...o, cast: false });
+  addMesh(new THREE.BoxGeometry(0.06, 0.012, 0.03), led, 0, 1.01, 0.03, { ...o, cast: false });
+  const ribbons = [];
+  for (const yy of [0.4, 0.6, 0.8]) {   // streamers tied to the grille, blowing in its breeze
+    const r = addMesh(new THREE.PlaneGeometry(0.02, 0.16), new THREE.MeshBasicMaterial({ color: [0xff4fa0, 0x6ae0ff, 0xffd400][ribbons.length], side: THREE.DoubleSide }), 0, yy, 0.075, { ...o, cast: false });
+    r.geometry.translate(0, -0.08, 0); r.rotation.x = -1.2; ribbons.push(r);
+  }
+  const at = new THREE.Object3D(); at.position.set(0, 0.6, 0); F.add(at);
+  const feet = [];
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3, fx = Math.sin(a) * 0.14, fz = Math.cos(a) * 0.14;
+    const leg = new THREE.Group(); F.add(leg);
+    addMesh(new THREE.BoxGeometry(0.025, 0.02, 0.16), grey, fx / 2, 0.05, fz / 2, { parent: leg, ry: a });
+    addMesh(new THREE.SphereGeometry(0.022, 10, 8), std(0x111111, { roughness: 0.9 }), fx, 0.022, fz, { parent: leg });
+    feet.push({ leg, fx, fz, off: false });
+  }
+  G.updateMatrixWorld(true);
+  const cb = staticBody(0.18, 0.84, 0.15, 0, 0, 0, mats.mWall); X.syncBodyTo(cb, at); cb.label = 'Tower fan'; cb.decalParent = F;
+  const Fn = S.fan = { G, F, at, cb, feet, ribbons, state: 'up', a: 0, av: 0, lean: 0, wob: 9, x, z, dead: false };
+  cb.onPea = () => { if (Fn.state === 'up') Fn.wob = 0; X.sfx.clunk(); return true; };
+  for (const f of feet) {
+    const w = new THREE.Vector3(f.fx, 0.03, f.fz); F.localToWorld(w);
+    const b = staticBody(0.09, 0.12, 0.09, w.x, 0.06, w.z, mats.mWall); b.label = 'Fan foot'; f.b = b;   // (taller than the foot: a fair target)
+    b.onPea = (p, pt) => {
+      if (f.off || Fn.state !== 'up') return false;
+      f.off = true; X.world.removeBody(b); flyAway(f.leg, new THREE.Vector3(X.rnd(-0.6, 0.6), X.rnd(0.6, 1.1), X.rnd(-0.6, 0.6)));
+      X.sfx.clunk(); X.award(100, pt); Fn.wob = 0;
+      const n = feet.filter(q => q.off).length;
+      if (n === 3) { Fn.state = 'fall'; Fn.av = 0.4; X.sfx.creak(); } else Fn.lean = n * 0.05;
+      return true;
+    };
+  }
+}
+function updateFan(dt) {
+  const Fn = S.fan; if (!Fn) return;
+  if (!Fn.dead) for (const [i, r] of Fn.ribbons.entries()) r.rotation.x = -1.25 + Math.sin(S.time * 23 + i * 2) * 0.18;
+  if (Fn.state === 'up') {
+    if (Fn.wob < 1) Fn.wob += dt;
+    Fn.G.rotation.x = -(Fn.lean + wob(Fn.wob) * 0.06);
+  } else if (Fn.state === 'fall') {
+    Fn.av += (2.5 + Math.sin(Fn.a) * 14) * dt; Fn.a += Fn.av * dt;   // tips forward slowly, then crashes down on its face
+    if (Fn.a >= Math.PI / 2) {
+      Fn.a = Math.PI / 2; Fn.state = 'down'; X.sfx.crash(0.6); X.shake = Math.max(X.shake || 0, 0.15);
+      for (let i = 0; i < 10; i++) X.puff(new X.THREE.Vector3(Fn.x + X.rnd(-0.1, 0.1), 0.05, Fn.z - X.rnd(0.2, 0.9)), 0x5a4a6a, X.rnd(0.04, 0.08), X.rnd(0.6, 1.1), new X.THREE.Vector3(X.rnd(-0.4, 0.4), X.rnd(0.1, 0.3), X.rnd(-0.4, 0.4)), { grow: 3, lift: 0.2 });
+    }
+    Fn.G.rotation.x = -Fn.a;
+  }
+  if (Fn.state !== 'up' && !Fn.dead) { Fn.G.updateMatrixWorld(true); X.syncBodyTo(Fn.cb, Fn.at); }
+}
+// the middle of the fallen fan's back (where the poster gets sucked onto)
+const fanSpot = () => { const Fn = S.fan; return new X.THREE.Vector3(Fn.x, 0.15, Fn.z - 0.67); };
+const rexysTex = X => once('rexys', () => X.canvasTex(256, 360, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#1a0a2a'); gr.addColorStop(1, '#4a0a3a'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 14; i++) { g.strokeStyle = `rgba(255,${80 + i * 10},200,.25)`; g.lineWidth = 2; g.beginPath(); g.moveTo(w / 2, 150); g.lineTo(i * 20 - 10, h); g.stroke(); }   // stage lights
+  g.textAlign = 'center'; g.fillStyle = '#ffd400'; g.font = '900 30px Arial Black, Impact, sans-serif'; g.fillText('THE', w / 2, 46);
+  g.font = '900 62px Arial Black, Impact, sans-serif'; g.lineWidth = 6; g.strokeStyle = '#ff2a7a'; g.strokeText('REXYS', w / 2, 108); g.fillStyle = '#7ff3ff'; g.fillText('REXYS', w / 2, 108);
+  const cols = ['#5ad84a', '#ff8a1f', '#c070ff', '#ff4a6a'];   // four little dino rockers
+  for (let i = 0; i < 4; i++) {
+    const cx = 40 + i * 58, cy = 250; g.fillStyle = cols[i];
+    g.beginPath(); g.ellipse(cx, cy, 20, 32, 0, 0, 7); g.fill();
+    g.beginPath(); g.ellipse(cx + 8, cy - 40, 16, 12, 0, 0, 7); g.fill();
+    g.fillRect(cx - 14, cy + 26, 9, 26); g.fillRect(cx + 5, cy + 26, 9, 26);
+    g.beginPath(); g.moveTo(cx - 18, cy + 10); g.lineTo(cx - 36, cy + 34); g.lineTo(cx - 14, cy + 24); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(cx + 14, cy - 44, 3, 0, 7); g.fill();
+    g.fillStyle = '#ffd400'; g.fillRect(cx - 16, cy - 2, 34, 6);
+  }
+  g.fillStyle = '#fff'; g.font = 'bold 18px Arial, sans-serif'; g.fillText('WORLD ROAR TOUR', w / 2, h - 14);
+}));
+function buildRexysPoster(X, z, y) {
+  const { THREE, std, addMesh, staticBody, mats } = X, w = 0.5, h = 0.7;
+  const P = new THREE.Group(); P.position.set(3 - 0.006, y, z); X.scene.add(P);
+  P.rotation.order = 'YXZ'; P.rotation.y = -Math.PI / 2;   // on the east wall facing into the room (rotation.x tips it over as it comes down)
+  const m = addMesh(new THREE.PlaneGeometry(w, h), std(0xffffff, { map: rexysTex(X), roughness: 0.7, side: THREE.DoubleSide }), 0, 0, 0, { parent: P, cast: false });
+  const R = S.rexys = { P, m, pins: [], state: 'up', t: 0 };
+  const at = new THREE.Object3D(); P.add(at); P.updateMatrixWorld(true);
+  R.body = staticBody(w, h, 0.01, 0, 0, 0, mats.mStatic); X.syncBodyTo(R.body, at); R.body.label = 'The Rexys poster';
+  R.body.onPea = () => { X.sfx.tick(); return true; };
+  [[-1, -1, 0xe0283a], [1, -1, 0xffd400], [-1, 1, 0x2f8cff], [1, 1, 0x5ad84a]].forEach(([sx, sy, c]) => {
+    const pin = addMesh(new THREE.SphereGeometry(0.016, 10, 8), std(c, { roughness: 0.3 }), sx * (w / 2 - 0.025), sy * (h / 2 - 0.025), 0.014, { parent: P, cast: false });
+    P.updateMatrixWorld(true); const wp = pin.getWorldPosition(new THREE.Vector3());
+    const b = staticBody(0.06, 0.06, 0.06, wp.x - 0.012, wp.y, wp.z, mats.mWall); b.label = 'Drawing pin';
+    const Pn = { pin, b, off: false, sx, sy }; R.pins.push(Pn);
+    b.onPea = (p, pt) => {
+      if (Pn.off || R.state !== 'up') return false;
+      Pn.off = true; X.world.removeBody(b); flyAway(pin, new THREE.Vector3(X.rnd(-0.5, 0.5), -0.5, X.rnd(-0.5, 0.5)));
+      X.sfx.tick(); X.award(50, pt);
+      if (!R.pins.some(q => !q.off)) {   // down it comes: onto the fallen fan's back, or blown away by the standing one
+        const Fn = S.fan; R.state = 'fall'; R.t = 0; X.world.removeBody(R.body); X.sfx.swing();
+        R.mode = Fn.state === 'down' && !Fn.dead ? 'suck' : 'blow';
+        R.v = new THREE.Vector3(-1.5, 0.9, -1.7); R.y0 = P.position.y;
+      }
+      else { m.rotation.x += sy * 0.06; m.rotation.y -= sx * 0.06; m.position.z -= 0.012; }   // the loose corner droops
+      return true;
+    };
+  });
+}
+function updateRexys(dt) {
+  const R = S.rexys; if (!R || R.state !== 'fall') return;
+  const P = R.P; R.t += dt;
+  if (R.mode === 'suck') {   // slides down the wall and gets pulled flat onto the fan's back
+    const tgt = fanSpot(), k = Math.min(1, R.t * 1.3);
+    P.position.y = Math.max(tgt.y, P.position.y - dt * (0.6 + R.t * 2.2));
+    P.position.x += (tgt.x - P.position.x) * Math.min(1, dt * 4 * k); P.position.z += (tgt.z - P.position.z) * Math.min(1, dt * 4 * k);
+    P.rotation.x = -Math.PI / 2 * Math.min(1, (R.y0 - P.position.y) / Math.max(0.3, R.y0 - tgt.y)) ** 0.6;
+    R.m.rotation.x *= 1 - Math.min(1, dt * 6); R.m.rotation.y *= 1 - Math.min(1, dt * 6); R.m.position.z *= 1 - Math.min(1, dt * 6);
+    if (P.position.y <= tgt.y + 0.001) { P.rotation.x = -Math.PI / 2; R.m.rotation.set(0, 0, 0); R.m.position.z = 0; R.state = 'down'; X.sfx.tick(); shredRexys(); }
+  } else {                   // blown off across the room by the fan, fluttering down
+    R.v.y -= 9.8 * 0.22 * dt; R.v.multiplyScalar(1 - Math.min(0.9, dt * 0.9));
+    P.position.addScaledVector(R.v, dt); P.position.x += Math.sin(R.t * 3.1) * 0.2 * dt;
+    P.position.x = Math.max(-2.7, Math.min(2.95, P.position.x)); P.position.z = Math.max(-2.45, Math.min(2.45, P.position.z));
+    P.rotation.x = Math.max(-Math.PI / 2, P.rotation.x - dt * 2.4); R.m.rotation.x = Math.sin(R.t * 3.7) * 0.3; R.m.rotation.y = Math.sin(R.t * 2.9) * 0.25;
+    const fl = X.surfaceAt(P.position.x, P.position.z, P.position.y) + 0.006;
+    if (P.position.y <= fl && R.v.y < 0) {
+      P.position.y = fl; P.rotation.x = -Math.PI / 2; R.m.rotation.set(0, 0, 0); R.m.position.z = 0; R.state = 'down'; X.sfx.tick();
+      X.award(300, P.position.clone(), '🌀 The fan blew The Rexys across the room! +£30');
+    }
+  }
+}
+// 🎉 the poster goes through the fan: confetti everywhere, then the fan blows up
+function shredRexys() {
+  const Fn = S.fan, R = S.rexys, { THREE } = X;
+  Fn.dead = true; R.state = 'gone'; R.P.visible = false;
+  const at = new THREE.Vector3(Fn.x, 0.2, Fn.z - 0.67);
+  const geo = once('confGeo', () => new THREE.PlaneGeometry(0.03, 0.02));
+  const cols = [0x7ff3ff, 0xffd400, 0xff2a7a, 0x5ad84a, 0xff8a1f, 0xc070ff, 0x1a0a2a, 0xffffff];
+  S.conf = [];
+  for (let i = 0; i < 220; i++) {
+    const m = new THREE.Mesh(geo, once('conf' + (i % 8), () => new THREE.MeshStandardMaterial({ color: cols[i % 8], side: THREE.DoubleSide, roughness: 0.8 })));
+    m.position.copy(at); X.scene.add(m);
+    S.conf.push({ m, v: new THREE.Vector3(X.rnd(-1.6, 1.6), X.rnd(3, 6.5), X.rnd(-1.6, 1.6)), av: new THREE.Vector3(X.rnd(-12, 12), X.rnd(-12, 12), X.rnd(-12, 12)), ph: X.rnd(0, 6), rest: false });
+  }
+  X.noise(0.6, { vol: 0.5, freq: 1800, q: 0.6 });   // shredding
+  S.fanBoom = 0.9;
+  X.secret('fan', 2500, '🎉 THE REXYS GOT SHREDDED! FAN BLEW UP! +£250');
+}
+function updateConfetti(dt) {
+  const { THREE } = X;
+  if (S.fanBoom > 0) {
+    S.fanBoom -= dt;
+    if (Math.random() < dt * 30) X.spark(new THREE.Vector3(S.fan.x + X.rnd(-0.08, 0.08), 0.15, S.fan.z - X.rnd(0.2, 0.9)), 0xaee2ff);
+    if (S.fanBoom <= 0) {   // bang
+      const Fn = S.fan, pos = new THREE.Vector3(Fn.x, 0.2, Fn.z - 0.67);
+      X.explode(pos, { radius: 0.8, power: 1.6, fire: 18, smoke: 24, sparks: 40, flash: 10, white: 0.25, shake: 0.4 });
+      Fn.F.traverse(o => { if (o.isMesh && o.material.color) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.25); } });
+      for (const r of Fn.ribbons) r.visible = false;
+      for (let i = 0; i < 8; i++) X.addDebris(X.geoShard, X.dmat(0x2a2a32), pos, X.rnd(0.02, 0.05), new THREE.Vector3(X.rnd(-2, 2), X.rnd(1, 3), X.rnd(-2, 2)));
+      S.fanSmoke = 6;
+    }
+  }
+  if (S.fanSmoke > 0) { S.fanSmoke -= dt; if (Math.random() < dt * 6) X.puff(new THREE.Vector3(S.fan.x, 0.25, S.fan.z - 0.6), 0x3a3a3a, X.rnd(0.04, 0.07), X.rnd(1.5, 2.5), new THREE.Vector3(X.rnd(-0.1, 0.1), X.rnd(0.3, 0.5), X.rnd(-0.1, 0.1)), { grow: 3, lift: 0.4 }); }
+  for (const c of S.conf || []) {
+    if (c.rest) continue;
+    const p = c.m.position; c.ph += dt * 6;
+    c.v.y -= 9.8 * dt; c.v.multiplyScalar(1 - Math.min(0.9, dt * 3.2));                // paper: big drag, flutters
+    p.addScaledVector(c.v, dt); p.x += Math.sin(c.ph) * 0.15 * dt; p.z += Math.cos(c.ph * 0.8) * 0.15 * dt;
+    if (p.y > 2.48) { p.y = 2.48; c.v.y = -Math.abs(c.v.y) * 0.3; }
+    p.x = Math.max(-2.98, Math.min(2.98, p.x)); p.z = Math.max(-2.73, Math.min(2.73, p.z));
+    c.m.rotation.x += c.av.x * dt; c.m.rotation.y += c.av.y * dt; c.m.rotation.z += c.av.z * dt;
+    const fl = X.surfaceAt(p.x, p.z, p.y) + 0.004;
+    if (p.y <= fl) { p.y = fl; c.rest = true; c.m.rotation.set(-Math.PI / 2, 0, X.rnd(0, 6)); }
+  }
+}
+
+// ---------- 🎸 the guitar hanging by its strap on the east wall ----------
+// The strap loops over a hook; shoot one side and the guitar swings round on the other. Shoot both: down it comes
+// and smashes on the floor (+£150). While it's up, three hits on the strings in a row = a riff (bonus).
+function buildStrapGuitar(X, zc) {
+  const { THREE, std, addMesh, staticBody, mats, scene } = X, wx = 3 - 0.06, cy = 1.45;
+  const G = guitarModel(X); scene.add(G); G.position.set(wx, cy, zc);
+  G.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0)));   // headstock up, face into the room
+  const hit = [];
+  const hb = (sx, sy, sz, lx, ly, lz, label, onPea) => {
+    const o = new THREE.Object3D(); o.position.set(lx, ly, lz); G.add(o);
+    const b = staticBody(sx, sy, sz, 0, 0, 0, mats.mWall); b.label = label; b.onPea = onPea; b.decalParent = G; hit.push([o, b]); return b;
+  };
+  const Gt = S.guitar = { G, hit, state: 'up', streak: 0, lastStrum: -9, straps: [], a: 0, av: 0, pv: null };
+  hb(0.8, 0.07, 0.03, 0.02, 0, 0.035, 'Guitar strings', (p, pt) => { stringHit(pt); return true; });
+  hb(0.56, 0.38, 0.045, -0.24, 0, 0, 'Guitar', () => { Gt.streak = 0; X.sfx.clunk(); pluck(40, 0, 0.03, 0.5); return true; });
+  hb(0.64, 0.056, 0.03, 0.26, 0, 0.005, 'Guitar neck', () => { Gt.streak = 0; X.sfx.tick(); return true; });
+  // the hook, and the strap (black with a red stripe): one end on the button at the bottom of the body, one on the upper horn
+  const hook = new THREE.Vector3(2.99, 2.28, zc + 0.12);
+  addMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 8), std(0xcfd3d8, { metalness: 0.9, roughness: 0.25 }), 2.975, hook.y + 0.01, hook.z, { rz: Math.PI / 2 });
+  const strapM = std(0xffffff, { map: once('strap', () => X.canvasTex(16, 64, (g, w, h) => { g.fillStyle = '#141414'; g.fillRect(0, 0, w, h); g.fillStyle = '#c8202a'; g.fillRect(6, 0, 4, h); })), roughness: 0.8 });
+  for (const [lx, ly, back] of [[-0.04, -0.13, false], [-0.51, 0, true]]) {
+    const btn = new THREE.Object3D(); btn.position.set(lx, ly, back ? -0.03 : -0.01); G.add(btn);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.008, 1, 0.045), strapM); scene.add(m);
+    const St = { btn, m, back, off: false };
+    St.b = staticBody(0.02, 1, 0.05, 0, 0, 0, mats.mWall); St.b.label = 'Guitar strap';
+    St.b.onPea = (p, pt) => {
+      if (St.off || Gt.state === 'fall' || Gt.state === 'smashed') return false;
+      St.off = true; X.world.removeBody(St.b); m.visible = false; X.sfx.tick(); pluck(64, 0, 0.04, 0.3); X.award(100, pt);
+      for (let i = 0; i < 4; i++) X.addDebris(X.geoShard, X.dmat(0x141414), pt, X.rnd(0.01, 0.02), new THREE.Vector3(X.rnd(-0.5, 0.5), X.rnd(0, 0.6), X.rnd(-0.5, 0.5)), { sy: 0.3 });
+      const left = Gt.straps.filter(q => !q.off);
+      if (left.length) {   // swings round to hang from the other button
+        const k = left[0], pw = k.btn.getWorldPosition(new THREE.Vector3());
+        Gt.pv = new THREE.Group(); Gt.pv.position.copy(pw); scene.add(Gt.pv); Gt.pv.attach(G);
+        const com = G.localToWorld(new THREE.Vector3(-0.2, -0.02, 0)).sub(pw);   // the guitar's weight is in its body
+        let t = Math.PI - Math.atan2(com.z, com.y); if (t > Math.PI) t -= 2 * Math.PI;
+        Gt.state = 'swing'; Gt.target = t; Gt.a = 0; Gt.av = Math.sign(t) * 1.5; X.sfx.creak(); pluck(40, 0, 0.05, 0.8);
+      } else {
+        Gt.state = 'fall'; Gt.vy = 0; Gt.spin = X.rnd(-1.5, 1.5);
+        for (const [, b] of Gt.hit) X.world.removeBody(b);
+        X.scene.attach(G); X.sfx.creak(); CHORDS[0].forEach((n, i) => pluck(n - 1 + (i % 2), i * 0.01, 0.04, 0.6));
+      }
+      return true;
+    };
+    Gt.straps.push(St);
+  }
+  Gt.hook = hook; syncGuitar();
+}
+function syncGuitar() {
+  const Gt = S.guitar, { THREE } = X; Gt.G.updateMatrixWorld(true);
+  if (Gt.state === 'up' || Gt.state === 'swing') for (const [o, b] of Gt.hit) X.syncBodyTo(b, o);
+  for (const St of Gt.straps) {
+    if (St.off) continue;
+    const a = St.btn.getWorldPosition(new THREE.Vector3()); if (St.back) a.x = 2.985;
+    const d = Gt.hook.clone().sub(a), L = d.length(), mid = a.clone().addScaledVector(d, 0.5); d.normalize();
+    const zA = new THREE.Vector3(1, 0, 0).cross(d).normalize(), xA = d.clone().cross(zA);
+    St.m.position.copy(mid); St.m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, d, zA)); St.m.scale.y = L;
+    St.b.position.set(mid.x - 0.005, mid.y, mid.z); St.b.quaternion.set(St.m.quaternion.x, St.m.quaternion.y, St.m.quaternion.z, St.m.quaternion.w);
+    St.b.shapes[0].halfExtents.y = L / 2; St.b.shapes[0].updateConvexPolyhedronRepresentation(); St.b.updateBoundingRadius(); St.b.aabbNeedsUpdate = true;
+  }
+}
+function updateGuitar(dt) {
+  const Gt = S.guitar; if (!Gt) return;
+  if (Gt.state === 'swing') {
+    Gt.av += (-(Gt.a - Gt.target) * 22 - Gt.av * 1.6) * dt; Gt.a += Gt.av * dt;
+    Gt.pv.rotation.x = Gt.a; syncGuitar();
+  } else if (Gt.state === 'fall') {
+    const { THREE } = X;
+    Gt.vy -= 9.8 * dt; Gt.G.position.y += Gt.vy * dt; Gt.G.position.x -= dt * 0.25; Gt.G.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0), Gt.spin * dt);
+    Gt.G.updateMatrixWorld(true);
+    const low = Math.min(...[[-0.51, 0, 0], [0.575, 0, 0], [-0.32, 0.19, 0], [-0.32, -0.19, 0]].map(p => Gt.G.localToWorld(new THREE.Vector3(...p)).y));
+    if (low <= 0.01) smashGuitar();
+  }
+}
+function smashGuitar() {
+  const Gt = S.guitar, { THREE } = X, G = Gt.G; Gt.state = 'smashed';
+  const p = G.getWorldPosition(new THREE.Vector3()); p.y = 0.08;
+  X.scene.remove(G);
+  for (let i = 0; i < 22; i++) X.addDebris(X.geoShard, X.dmat([0xc8202a, 0xc8202a, 0xf4f0ea, 0x2a1a12][i % 4]), p.clone().add(new THREE.Vector3(0, 0, X.rnd(-0.35, 0.35))), X.rnd(0.02, 0.06), new THREE.Vector3(X.rnd(-1.6, 0.4), X.rnd(0.8, 2.4), X.rnd(-1.4, 1.4)));
+  // the neck snaps off and the body bounces away, both still recognisable
+  const neck = new THREE.Group(); neck.position.copy(p); X.scene.add(neck);
+  X.addMesh(new THREE.BoxGeometry(0.47, 0.055, 0.028), X.std(0x2a1a12, { roughness: 0.6 }), 0, 0, 0, { parent: neck });
+  X.addMesh(new THREE.BoxGeometry(0.17, 0.08, 0.02), X.std(0xc8202a, { roughness: 0.25 }), 0.31, 0.01, 0, { parent: neck });
+  flyAway(neck, new THREE.Vector3(-0.9, 1.6, X.rnd(-0.6, 0.6)));
+  const bod = new THREE.Group(); bod.position.copy(p); X.scene.add(bod);
+  X.addMesh(new THREE.CylinderGeometry(0.19, 0.19, 0.045, 20, 1, false, 0, Math.PI * 1.4), X.std(0xc8202a, { roughness: 0.25 }), 0, 0, 0, { parent: bod });
+  flyAway(bod, new THREE.Vector3(-0.6, 1.1, X.rnd(-0.5, 0.5)));
+  X.sfx.crash(1); X.sfx.shatter(); X.shake = Math.max(X.shake || 0, 0.25);
+  CHORDS[0].forEach((n, i) => pluck(n - 2 + (i % 3), i * 0.012, 0.06, 1.4));   // one last horrible chord
+  X.secret('guitar', 1500, '🎸 GUITAR SMASHED! +£150');
+}
+
+// ---------- 🪑 the swivel chair in front of the desk + 🗄️ the desk drawers ----------
+// Peas spin the chair round on its column; frozen peas rock it, and the 2nd tips it over forwards into the desk.
+// The three drawers slide open when shot: harmless. But if one's open when the chair goes over (or you open
+// one with the chair already lying against it), it's smashed off its runners and spills its books, wallet and phone
+// across the floor (+£100). Smash the fish bowl after that and the water runs across the floor and ruins the lot (+£150).
+function buildChair(X, cx, cz) {
+  const { THREE, CANNON, std, addMesh, mats } = X, seat = 0.51, R = 0.25;
+  const cloth = std(0x6a3d9a, { roughness: 0.8 }), blk = std(0x34343c, { roughness: 0.5 });
+  const piv = new THREE.Group(); piv.position.set(cx + R, 0, cz); X.scene.add(piv);   // it tips over the front of its base (+x, into the desk)
+  const ch = new THREE.Group(); ch.position.x = -R; piv.add(ch);
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * Math.PI * 2 + 0.3;
+    addMesh(new THREE.BoxGeometry(0.24, 0.025, 0.04), blk, Math.cos(a) * 0.12, 0.05, -Math.sin(a) * 0.12, { parent: ch, ry: a });
+    addMesh(new THREE.SphereGeometry(0.024, 8, 6), blk, Math.cos(a) * 0.23, 0.024, -Math.sin(a) * 0.23, { parent: ch });   // castors
+  }
+  addMesh(new THREE.CylinderGeometry(0.025, 0.025, seat - 0.1, 8), std(0x9aa0aa, { metalness: 0.7, roughness: 0.3 }), 0, (seat - 0.07) / 2 + 0.05, 0, { parent: ch });
+  const top = new THREE.Group(); ch.add(top);   // the seat and back swivel on the column
+  addMesh(new THREE.BoxGeometry(0.46, 0.07, 0.46), cloth, 0, seat - 0.035, 0, { parent: top });
+  addMesh(new THREE.BoxGeometry(0.06, 0.55, 0.46), cloth, -0.24, seat + 0.3, 0, { parent: top });   // back to the room, facing the desk
+  addMesh(new THREE.BoxGeometry(0.02, 0.06, 0.3), std(0xc070ff, { roughness: 0.6, emissive: 0x3a1a6a }), -0.272, seat + 0.45, 0, { parent: top, cast: false });   // a purple stripe on the back
+  for (const s of [-1, 1]) {   // arms
+    addMesh(new THREE.BoxGeometry(0.03, 0.18, 0.03), blk, -0.05, seat + 0.09, s * 0.21, { parent: top });
+    addMesh(new THREE.BoxGeometry(0.26, 0.025, 0.06), blk, -0.05, seat + 0.18, s * 0.21, { parent: top });
+  }
+  const parts = [];
+  const hb = (sx, sy, sz, lx, ly, lz, par) => {
+    const o = new THREE.Object3D(); o.position.set(lx, ly, lz); par.add(o);
+    const b = new CANNON.Body({ mass: 0, material: mats.mWall, shape: new CANNON.Box(new CANNON.Vec3(sx / 2, sy / 2, sz / 2)) }); X.world.addBody(b);
+    b.label = 'Desk chair'; b.decalParent = par; b.onPea = chairHit; parts.push([o, b]);
+  };
+  hb(0.46, 0.07, 0.46, 0, seat - 0.035, 0, top); hb(0.06, 0.55, 0.46, -0.24, seat + 0.3, 0, top);
+  hb(0.06, seat - 0.1, 0.06, 0, (seat - 0.07) / 2 + 0.05, 0, ch); hb(0.48, 0.07, 0.48, 0, 0.035, 0, ch);
+  S.chair = { piv, ch, top, parts, x: cx, z: cz, av: 0, frozen: 0, state: 'up', a: 0, tv: 0, wob: 9, hitDrawers: false };
+  syncChair();
+}
+function syncChair() { const Ch = S.chair; Ch.piv.updateMatrixWorld(true); for (const [o, b] of Ch.parts) X.syncBodyTo(b, o); }
+function chairHit(p, pt) {
+  const Ch = S.chair, v = p.body.velocity;
+  if (Ch.state !== 'up') { X.sfx.clunk(); return true; }
+  // the push round the column: hit it off-centre and it whizzes round
+  const rx = pt.x - Ch.x, rz = pt.z - Ch.z; let kick = (rz * v.x - rx * v.z) * 0.9;
+  if (Math.abs(kick) < 1.2) kick = (Math.sign(kick) || 1) * 1.2;
+  Ch.av = Math.max(-14, Math.min(14, Ch.av + kick)); Ch.wob = 0; X.sfx.tick(); X.sfx.creak();
+  if (p.kind === 'f' && ++Ch.frozen >= 2) { Ch.state = 'tip'; Ch.tv = 0.5; X.award(300, pt, '🪑 Chair over! +£30'); }
+  return true;
+}
+function updateChair(dt) {
+  const Ch = S.chair; if (!Ch) return;
+  if (Ch.av) { Ch.top.rotation.y += Ch.av * dt; Ch.av *= Math.max(0, 1 - dt * 0.7); if (Math.abs(Ch.av) < 0.05) Ch.av = 0; }
+  if (Ch.state === 'up') {
+    if (Ch.wob < 1) { Ch.wob += dt; Ch.piv.rotation.z = -Math.abs(wob(Ch.wob)) * 0.06 * (1 + Ch.frozen * 2); }   // rocks forward on its castors
+  } else if (Ch.state === 'tip') {
+    // it swings round to face the desk as it goes over (so the back comes over the top)
+    Ch.av *= 1 - Math.min(1, dt * 8);
+    const r = Ch.top.rotation.y, tgt = Math.round(r / (2 * Math.PI)) * 2 * Math.PI; Ch.top.rotation.y += (tgt - r) * Math.min(1, dt * 7);
+    Ch.tv += (2.5 + Math.sin(Ch.a) * 9) * dt; Ch.a += Ch.tv * dt;
+    if (!Ch.hitDrawers && Ch.a > 0.42) {   // the seat's front edge reaches the drawers
+      Ch.hitDrawers = true;
+      const open = S.drawers.filter(d => d.open && !d.broken);
+      if (open.length) { for (const d of open) breakDrawer(d); Ch.tv *= 0.5; }
+    }
+    if (Ch.a >= 0.8) {   // and it comes to rest leaning on the desk
+      Ch.a = 0.8; Ch.state = 'down'; Ch.av = 0; Ch.top.rotation.y = Math.round(Ch.top.rotation.y / (2 * Math.PI)) * 2 * Math.PI;
+      X.sfx.crash(0.5); X.shake = Math.max(X.shake || 0, 0.12);
+      for (const it of X.items) if (!it.gone && it.body.position.distanceTo(Ch.piv.position) < 1) it.body.wakeUp();
+    }
+    Ch.piv.rotation.z = -Ch.a;
+  }
+  if (Ch.state !== 'down' || !Ch.synced) { syncChair(); if (Ch.state === 'down') Ch.synced = true; }
+}
+
+const DRAWER_STUFF = [   // what's in each drawer (local to the drawer: x in from the front, z across)
+  [['book', 0.15, -0.075, { color: 0x2f5a8a }], ['book', 0.37, -0.07, { color: 0x8a1f3a }], ['wallet', 0.16, 0.09, { color: 0x5a3418 }], ['phone', 0.37, 0.085, { color: 0x3a7aff }]],
+  [['book', 0.14, 0.07, { color: 0xe8721c }], ['book', 0.36, 0.075, { color: 0x2a6a4a }], ['wallet', 0.38, -0.085, { color: 0x1a1a1a }], ['phone', 0.15, -0.08, { color: 0xff4fa0 }]],
+  [['book', 0.15, -0.07, { color: 0xc8a03a }], ['book', 0.37, 0.07, { color: 0x6a2b8a }], ['wallet', 0.37, -0.085, { color: 0x7a2418 }], ['phone', 0.15, 0.085, { color: 0x5ad84a }]],
+];
+function stuffMesh(X, t, o) {   // the drawer's contents as plain meshes, lying flat (the real props replace them when they spill)
+  const { THREE, std } = X, g = new THREE.Group();
+  if (t === 'book') {
+    const cover = std(o.color, { roughness: 0.7 }), pages = std(0xefe6d2, { roughness: 0.9 });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.035, 0.15), [cover, cover, cover, cover, pages, pages]); m.position.y = 0.0175; g.add(m);
+  } else if (t === 'wallet') {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.022, 0.11), std(o.color, { roughness: 0.65 })); m.position.y = 0.011; g.add(m);
+  } else {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.009, 0.155), std(0x111116, { roughness: 0.25 })); m.position.y = 0.0045; g.add(m);
+    const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.14), new THREE.MeshBasicMaterial({ color: o.color })); sc.rotation.x = -Math.PI / 2; sc.position.y = 0.0095; g.add(sc);
+  }
+  return g;
+}
+function buildDrawers(X, top) {
+  const { THREE, std, addMesh, staticBox, mats } = X, fx = 2.388, z0 = -1.88, z1 = -1.48, zc = (z0 + z1) / 2, hh = top - 0.04;
+  const wood = std(0x1e1826, { roughness: 0.55 }), inner = std(0x2e2638, { roughness: 0.8 }), handle = std(0xb07bff, { emissive: 0x3a1a6a });
+  for (const z of [z0 + 0.01, z1 - 0.01]) staticBox(0.6, hh, 0.02, 2.69, hh / 2, z, wood, mats.mWall);   // the unit: sides, back, plinth
+  staticBox(0.02, hh, 0.4, 2.98, hh / 2, zc, wood, mats.mWall);
+  staticBox(0.6, 0.04, 0.38, 2.69, 0.02, zc, wood);
+  addMesh(new THREE.BoxGeometry(0.56, 0.02, 0.36), inner, 2.7, 0.03, zc, { cast: false });
+  S.drawers = [[0.05, 0.255], [0.265, 0.47], [0.48, 0.705]].map(([y0, y1], i) => {
+    const h = y1 - y0, g = new THREE.Group(); g.position.set(fx, y0, zc); X.scene.add(g);
+    const o = { parent: g };
+    addMesh(new THREE.BoxGeometry(0.02, h, 0.38), wood, 0.01, h / 2, 0, o);                              // front
+    addMesh(new THREE.BoxGeometry(0.5, 0.012, 0.34), inner, 0.27, 0.006, 0, o);                          // bottom
+    for (const s of [-1, 1]) addMesh(new THREE.BoxGeometry(0.5, h * 0.7, 0.012), inner, 0.27, h * 0.35, s * 0.165, o);
+    addMesh(new THREE.BoxGeometry(0.012, h * 0.7, 0.34), inner, 0.514, h * 0.35, 0, o);                 // back
+    addMesh(new THREE.BoxGeometry(0.012, 0.02, 0.14), handle, -0.004, h * 0.72, 0, { ...o, cast: false });
+    const contents = DRAWER_STUFF[i].map(([t, lx, lz, oo]) => { const m = stuffMesh(X, t, oo); m.position.set(lx, 0.012, lz); m.rotation.y = X.rnd(-0.2, 0.2); g.add(m); return { t, m, o: oo }; });
+    const at = new THREE.Object3D(); at.position.set(0.012, h / 2, 0); g.add(at);
+    const b = X.staticBody(0.03, h, 0.38, 0, 0, 0, mats.mWall); b.label = 'Desk drawer'; b.decalParent = g;
+    const D = { g, at, b, h, i, contents, open: false, k: 0, broken: false };
+    b.onPea = () => {
+      if (D.broken) return false;
+      if (D.open) { X.sfx.tick(); return true; }   // (it only opens: a stray pea off the chair mustn't shut it again)
+      D.open = true; X.sfx.clunk(); X.sfx.tick();
+      if (D.open && S.chair && S.chair.state === 'down') { D.g.position.x = 2.24; D.g.updateMatrixWorld(true); breakDrawer(D); }   // it jams into the fallen chair and comes off
+      return true;
+    };
+    g.updateMatrixWorld(true); X.syncBodyTo(b, at);
+    return D;
+  });
+}
+function breakDrawer(D) {
+  const { THREE, rnd } = X; D.broken = true; D.open = false; if (D.b.world) X.world.removeBody(D.b);
+  D.v = new THREE.Vector3(rnd(-0.9, -0.6), rnd(0.4, 0.8), rnd(-0.3, 0.3)); D.spin = rnd(-2.5, 2.5);
+  const at = D.g.localToWorld(new THREE.Vector3(0.1, D.h / 2, 0));
+  for (let i = 0; i < 12; i++) X.addDebris(X.geoShard, X.dmat(i % 2 ? 0x1e1826 : 0x2e2638), at, rnd(0.01, 0.03), new THREE.Vector3(rnd(-1.4, -0.2), rnd(0.3, 1.4), rnd(-0.8, 0.8)));
+  // out comes the stuff (the real thing now: it can be shot about)
+  D.g.updateMatrixWorld(true);
+  for (const c of D.contents) {
+    const w = c.m.getWorldPosition(new THREE.Vector3()); c.m.visible = false;
+    const it = X.spawn({ t: c.t, x: Math.min(w.x, 2.3) - 0.1, y: w.y + 0.02, z: w.z - 0.1, rot: rnd(0, 6), o: c.o, optional: true });
+    if (!it) continue;
+    it.body.velocity.set(rnd(-0.8, -0.3), rnd(0.6, 1.2), rnd(-1.7, -1.0));   // out and along towards the fish bowl cabinet it.body.angularVelocity.set(rnd(-7, 7), rnd(-4, 4), rnd(-7, 7)); it.body.wakeUp();
+    it.lastOwner = X.actor; (S.spilled ||= []).push(it);
+  }
+  X.sfx.crash(0.7); X.sfx.crunch(); X.shake = Math.max(X.shake || 0, 0.15);
+  X.secret('drawer', 1000, '🗄️ DRAWER SMASHED OFF! Stuff all over the floor! +£100');
+}
+function updateDrawers(dt) {
+  for (const D of S.drawers || []) {
+    if (D.broken) {   // the drawer itself drops to the floor
+      if (D.rest) continue;
+      D.v.y -= 9.8 * dt; D.g.position.addScaledVector(D.v, dt); D.g.rotation.z += D.spin * dt * 0.4; D.g.rotation.y += D.spin * dt * 0.3;
+      if (D.g.position.y <= 0) { D.g.position.y = 0; D.g.rotation.z = 0; D.rest = true; X.sfx.clunk(); }
+      continue;
+    }
+    const k = Math.max(0, Math.min(1, D.k + (D.open ? dt : -dt) * 4));
+    if (k !== D.k) { D.k = k; D.g.position.x = 2.388 - 0.3 * k * (2 - k); D.g.updateMatrixWorld(true); X.syncBodyTo(D.b, D.at); }
+  }
+}
+// 💦 the fish bowl's water runs across the floor: anything that spilled out of the drawers near it is ruined
+function soakSpill() {
+  const { THREE } = X;
+  const wet = (S.spilled || []).filter(it => !it.gone && it.body.position.y < 0.35 && Math.hypot(it.body.position.x - 2.15, it.body.position.z + 2.0) < 1.4);
+  if (!wet.length) return;
+  X.puddle(1.95, -1.75, 0x3aa6e8, 0.5, 0.55, 0.3);
+  for (const it of wet) {
+    it.g.traverse(o => { if (o.isMesh && o.material) { o.material = (Array.isArray(o.material) ? o.material : [o.material]).map(m => { const c = m.clone(); if (c.color) c.color.multiplyScalar(it.name === 'Phone' ? 0.15 : 0.45); return c; }); if (o.material.length === 1) o.material = o.material[0]; } });
+    X.puddle(it.body.position.x, it.body.position.z, 0x3aa6e8, 0.14, 0.6, 0.3);
+  }
+  S.soak = { t: 0, phones: wet.filter(it => it.name === 'Phone') };
+  if (S.soak.phones.length) X.sfx.zap();
+  X.secret('soaked', 1500, '💦 PHONE, WALLET AND BOOKS RUINED! +£150');
+}
+function updateSoak(dt) {
+  const Sk = S.soak; if (!Sk || Sk.t > 3) return;
+  Sk.t += dt;
+  for (const it of Sk.phones) if (Math.random() < dt * 10) { { const q = it.body.position; X.spark(new X.THREE.Vector3(q.x, q.y + 0.02, q.z), 0xaee2ff); } if (Math.random() < 0.2) X.sfx.crackle(); }
+}
+
+// ---------- furniture helpers ----------
 function wardrobeHit(D, p, along, ly, P, pt) {
   if (D.isOpen) return;
   const onHandle = along > D.w * 0.6;
@@ -604,7 +1136,9 @@ export default {
   goal: 'off the shelves, desk, bed and sofa',   // menu: "Knock everything ___ and onto the floor"
   bounds: { x0: -3, x1: 3, z0: -2.75, z1: 2.75 },
   secrets: { tv: '📺 TV toppled', fishbowl: '🐠 Fish bowl smashed', computer: '💻 Computer fried', bulb: '💡 Bulb popped', swing: '🛎️ Lampshade swung', blinds: '🪟 Blinds down',
-    posters: '🖼️ Every poster off the wall', guitar: '🎸 Guitar off the wall', riff: '🎸 Guitar solo (3 strums in a row)', neon: '🔴 Every neon letter shot out' },
+    posters: '🖼️ Every poster off the wall', guitar: '🎸 Guitar smashed (both sides of its strap shot)', riff: '🎸 Guitar solo (3 strums in a row)', neon: '🔴 Every neon letter shot out',
+    slushie: '🧊 Slushie machine lid unscrewed', fan: '🎉 The Rexys poster shredded by the fan', drawer: '🗄️ A desk drawer smashed off by the chair',
+    soaked: '💦 The spilled phone, wallet and books ruined by the fish bowl' },
   sun: { pos: [2, 6, 1.5], target: [0, 0, 0], intensity: 0.5, color: 0xb59cff },
   hemi: { sky: 0x8a6ab8, ground: 0x2a1838, intensity: 0.8 },
   background: 0x0d0a14,
@@ -738,6 +1272,12 @@ export default {
       const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.006, 0.004), std(0x111111)); mouth.position.set(0, 0.065, 0.054); g.add(mouth);
       return { g, shapes: [[new CANNON.Sphere(0.08), [0, -0.01, 0]], [new CANNON.Sphere(0.055), [0, 0.08, 0]]], mass: 0.25, base: 0.09, name: 'Plushie', pts: 150 };
     },
+    storebox(o, X) {   // a cardboard storage box (Kevin's wardrobe shelves)
+      const { THREE, CANNON, std } = X, h = o.h || 0.17, g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, h, 0.18), std(0xb8925a, { roughness: 0.9 })));
+      const t = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.03, 0.184), std(0xd8c8a0, { roughness: 0.6 })); t.position.y = h / 2 - 0.03; g.add(t);
+      return { g, shapes: [[new CANNON.Box(new CANNON.Vec3(0.15, h / 2, 0.09))]], mass: 0.4, base: h / 2, slide: true, name: 'Storage box', pts: 80 };
+    },
     shoebox(o, X) {
       const { THREE, CANNON, std } = X, g = new THREE.Group(), c = std(o.color ?? 0xe0222b, { roughness: 0.8 });
       g.add(new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.12, 0.2), c));
@@ -750,6 +1290,12 @@ export default {
         c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.moveTo(w / 4, 0); c.lineTo(w / 4, h); c.moveTo(w * 3 / 4, 0); c.lineTo(w * 3 / 4, h); c.stroke(); }));
       const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), std(0xffffff, { map: t, roughness: 0.8 })));
       return { g, shapes: [[new CANNON.Sphere(r)]], mass: 0.6, base: r, name: 'Basketball', pts: 150 };
+    },
+    wallet(o, X) {
+      const { THREE, CANNON, std } = X, g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.09), std(o.color ?? 0x5a3418, { roughness: 0.65 })));
+      const note = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.012, 0.055), std(0x9ad08a, { roughness: 0.9 })); note.position.x = 0.03; g.add(note);   // a tenner poking out
+      return { g, shapes: [[new CANNON.Box(new CANNON.Vec3(0.055, 0.011, 0.045))]], mass: 0.12, base: 0.011, slide: true, name: 'Wallet', pts: 300 };
     },
     phone(o, X) {
       const { THREE, CANNON, std } = X, g = new THREE.Group();
@@ -864,22 +1410,14 @@ export default {
       const top = 0.75;
       staticBox(0.65, 0.04, 1.4, 2.675, top - 0.02, -1.2, blackWood);
       SURF.push({ x0: 2.35, x1: 3.0, z0: -1.9, z1: -0.5, y: top });
-      staticBox(0.6, top - 0.04, 0.4, 2.69, (top - 0.04) / 2, -1.68, blackWood, mats.mWall);   // drawers
-      for (const y of [0.18, 0.42, 0.62]) addMesh(new THREE.BoxGeometry(0.004, 0.02, 0.14), std(0xb07bff), 2.388, y, -1.68, { cast: false });
+      buildDrawers(X, top);   // the drawer unit under the north end
       staticBox(0.6, top - 0.04, 0.03, 2.69, (top - 0.04) / 2, -0.53, blackWood, mats.mWall);
       buildComputer(X, top);
       // shelf above the tower: its open end is right over the monitor — slide the drink off it
       shelfBoard(2.72, 3.0, -1.15, -0.55, 1.45, blackWood, 0.03);
       staticBox(0.015, 0.22, 0.6, B.x1 - 0.008, 1.55, -0.85, blackWood);   // dead backboard: things drop off, they don't spring across the room
       for (const z of [-1.05, -0.65]) addMesh(new THREE.BoxGeometry(0.15, 0.08, 0.02), std(0x111111), 2.92, 1.39, z);
-      // desk chair, pulled out, its back to the north
-      const cx = 1.75, cz = -0.12, seat = 0.51;
-      staticBox(0.46, 0.07, 0.46, cx, seat - 0.035, cz, std(0x2a1a3a, { roughness: 0.8 }));
-      SURF.push({ x0: cx - 0.23, x1: cx + 0.23, z0: cz - 0.23, z1: cz + 0.23, y: seat });
-      staticBox(0.46, 0.55, 0.06, cx, seat + 0.3, cz - 0.24, std(0x2a1a3a, { roughness: 0.8 }), mats.mWall);
-      addMesh(new THREE.CylinderGeometry(0.025, 0.025, seat - 0.1, 8), std(0x111111), cx, (seat - 0.07) / 2 + 0.05, cz);
-      staticBody(0.06, seat - 0.1, 0.06, cx, (seat - 0.07) / 2 + 0.05, cz);
-      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; addMesh(new THREE.BoxGeometry(0.26, 0.025, 0.04), std(0x111111), cx + Math.cos(a) * 0.13, 0.045, cz + Math.sin(a) * 0.13, { ry: -a }); }
+      buildChair(X, 1.8, -1.45);   // the swivel chair, in front of the desk facing it
     }
 
     // ---- east wall: window with closed blinds ----
@@ -920,6 +1458,9 @@ export default {
       staticBody(0.4, 0.45, 0.4, -2.6, 0.225, -2.3).decalParent = lb;
       SURF.push({ x0: -2.8, x1: -2.4, z0: -2.5, z1: -2.1, y: 0.45 });
       addMesh(new THREE.SphereGeometry(0.21, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), std(0x3a3a48, { roughness: 1 }), -2.6, 0.43, -2.3, { cast: false }).scale.y = 0.35;
+      // bedside table with the slushie machine on it
+      staticBox(0.4, 0.55, 0.4, -2.45, 0.275, -1.6, purpleWood); SURF.push({ x0: -2.65, x1: -2.25, z0: -1.8, z1: -1.4, y: 0.55 });
+      buildSlushie(X, -2.45, 0.55, -1.6);
       // bedroom door (shut) with a sign
       const dz = 1.75;
       addMesh(new THREE.BoxGeometry(0.04, 2.0, 0.85), std(0x2a1e36, { roughness: 0.6 }), B.x0 + 0.02, 1.0, dz);
@@ -944,9 +1485,11 @@ export default {
 
       const wz0 = 2.15, wz1 = B.z1, wh = 2.0, wd = wz1 - wz0, wcz = (wz0 + wz1) / 2;
       const carcass = std(0x2a1e36, { roughness: 0.6 }), inside = std(0x3a2d48, { roughness: 0.9 }), doorM = std(0x4a2d66, { roughness: 0.45 });
-      const hangCols = [0x111111, 0x6a2b8a, 0x8a1f3a, 0x2f5a8a, 0xd9c8ee, 0x3a3a3a, 0xff4fa0];
-      let ci = 0;
-      for (const ux of [-0.25, 0.75, 1.75]) {
+      const jumperCols = [0x6a2b8a, 0x2f5a8a, 0x8a1f3a, 0x3a3a3a, 0xd9c8ee, 0x2a6a4a, 0xe8721c, 0x111111, 0xff4fa0, 0x5a5a6a, 0xc8a03a, 0x2a2a4a];
+      const jeansCols = [0x2a4a7a, 0x1a2a4a, 0x4a6a9a, 0x222228, 0x3a5a8a, 0x2a3a5a];
+      const kinds = [['jumper', 'jeans', 'jumper', 'jumper', 'jeans', 'jumper'], ['jeans', 'jumper', 'jumper', 'jeans', 'jumper', 'jumper'], ['jumper', 'jumper', 'jeans', 'jumper', 'jeans', 'jumper']];
+      let ji = 0, ni = 0;
+      for (const [k, ux] of [-0.25, 0.75, 1.75].entries()) {
         const ux1 = ux + 1, ucx = ux + 0.5;
         for (const x of [ux + 0.015, ux1 - 0.015]) staticBox(0.03, wh, wd, x, wh / 2, wcz, carcass, mats.mWall);
         staticBox(0.94, wh, 0.02, ucx, wh / 2, wz1 - 0.01, inside, mats.mWall);
@@ -955,11 +1498,11 @@ export default {
         shelfBoard(ux + 0.03, ux1 - 0.03, wz0 + 0.02, wz1 - 0.02, 1.6, inside);
         CABS.push({ x0: ux, x1: ux1, z0: wz0, z1: wz1 });
         addMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.94, 8), std(0xcfd3d8, { metalness: 0.9, roughness: 0.25 }), ucx, 1.45, wcz, { rz: Math.PI / 2 });
-        for (let i = 0; i < 7; i++) {             // hanging clothes (just for looks)
-          const hx = ux + 0.1 + i * 0.125, len = 0.5 + ((i * 37) % 5) * 0.07, c = hangCols[ci++ % hangCols.length];
-          addMesh(new THREE.TorusGeometry(0.03, 0.003, 4, 10, Math.PI), std(0xcfd3d8), hx, 1.43, wcz, { ry: Math.PI / 2, cast: false });
-          addMesh(new THREE.BoxGeometry(0.05, len, 0.42), std(c, { roughness: 1 }), hx, 1.41 - len / 2, wcz);
-        }
+        kinds[k].forEach((kind, i) => {           // jeans and jumpers on hangers, fanned along the rail
+          const c = kind === 'jumper' ? jumperCols[ji++ % jumperCols.length] : jeansCols[ni++ % jeansCols.length];
+          buildGarment(X, kind, c, ux + 0.19 + i * 0.125, wcz, Math.PI - 0.75, kind === 'jumper' && (ji % 3 === 0) ? '#f4f0ea' : null);
+        });
+        buildShelfBoxes(X, ux, wz0, k, k === 1);   // Clappy: the middle wardrobe
         for (const left of [true, false]) {
           const hx = left ? ux + 0.006 : ux1 - 0.006;
           makeDoor({
@@ -982,12 +1525,14 @@ export default {
     posterTarget(poster('skull', 0.76, 1.78, B.z0 + 0.005, 0, 0.72), 0, 1);
     posterTarget(poster('glitch', B.x0 + 0.005, 1.35, -0.55, Math.PI / 2), 1, 0);
     posterTarget(poster('battery', B.x0 + 0.005, 1.3, 0.25, Math.PI / 2, 0.9), 1, 0);
-    posterTarget(poster('moth', B.x1 - 0.005, 1.6, -0.2, -Math.PI / 2, 0.85), -1, 0);
-    hideClappyBehindPoster(X, poster('static', -1.65, 1.5, B.z1 - 0.014, Math.PI, 1), B.z1);   // Clappy's: 3 frozen peas
+    posterTarget(poster('moth', -0.95, 1.55, B.z1 - 0.005, Math.PI, 0.85), 0, -1);
+    posterTarget(poster('static', -1.65, 1.5, B.z1 - 0.005, Math.PI, 1), 0, -1);
     posterTarget(poster('neon', B.x0 + 0.005, 1.5, -1.9, Math.PI / 2, 0.8), 1, 0);
 
     buildNeon(X);     // the Rexy Arcade sign over the TV
-    buildGuitar(X);   // over the bed
+    buildStrapGuitar(X, 1.85);       // east wall, between the window and the wardrobes
+    buildRexysPoster(X, -0.22, 1.45);  // east wall, between the desk and the window
+    buildFan(X, 2.7, 0.45);          // the tower fan, facing north towards the poster; it falls on its face right under it
 
     buildLamp(X);
   },
@@ -1030,9 +1575,10 @@ export default {
 
     updateBlinds(dt);
     updateDaylight(dt);
-    updatePoster(dt);
     S.time = (S.time || 0) + dt;
     updatePosters(dt); updateShelfTrophy(dt); updateGuitar(dt); updateFly(dt); updateNeon(dt);
+    updateShelfBoxes(dt); updateSlushie(dt); updateClothes(dt); updateFan(dt); updateRexys(dt); updateConfetti(dt);
+    updateChair(dt); updateDrawers(dt); updateSoak(dt);
   },
   always(dt) {
     const Bw = S.bowl; if (!Bw || Bw.broken) return;

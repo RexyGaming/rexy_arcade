@@ -124,6 +124,8 @@ body.touring .pane[data-i="0"]{right:0}
 .menuhead{--headbg:#2b571c}
 .menuhead .turret{display:block;width:84px;margin:2px auto 0;color:#a9dc63}
 @media (max-height:520px){.menuhead .turret{width:54px}}
+.infpick{display:flex;align-items:center;justify-content:center;gap:6px;margin:-4px 0 10px;font-size:14px;cursor:pointer;user-select:none}
+.infpick input{width:18px;height:18px;accent-color:#4c9a2a;cursor:pointer}.infpick span{opacity:.6;font-size:12px}
 .lvlpick{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:2px 0 12px}
 .rxp-card .lvlpick button.lv{font-size:14px;padding:6px 12px;border-bottom-width:3px;border-radius:11px}
 </style>
@@ -192,7 +194,11 @@ const FRIDGE_FRONT = -2.3; // z of fridge door face
 let FLOOR_LINE = 0.42;     // an item below this is "on the floor" (a level can set its own: floorLine)
 // punch = how hard a pea hits, on top of its real momentum (arcade boost)
 const PEA    = { r: 0.015, speed: 10.0, mass: 0.06, punch: 2.0 };
-const FROZEN = { r: 0.018, speed: 10.5, mass: 0.20, punch: 2.0 };
+const FROZEN = { r: 0.018, speed: 10.5, mass: 0.20, punch: 2.0, g: 0.45 };   // g: frozen peas fly flatter (45% of the drop)
+// ∞ Infinite peas (menu tick box): the pod never empties, for kids who just want to go pea crazy. A run with it on
+// is practice only: it must never be sent to the arcade leaderboard (see scoreCounts()).
+let infinitePeas = (() => { try { return localStorage.getItem('peashooter.infinite') === '1'; } catch (e) { return false; } })();
+const scoreCounts = () => !infinitePeas;   // the leaderboard (when it's live) only takes runs where this is true
 const FROZEN_BONUS = 5;
 const STEP = 1 / 120;   // pea hits are swept with a raycast, so this doesn't need to be finer
 // feel knobs: lever = how much off-centre hits spin things, pop = hop on impact,
@@ -540,23 +546,49 @@ const clappyTex = new THREE.TextureLoader().load('clappy.png');
 clappyTex.colorSpace = THREE.SRGBColorSpace; clappyTex.repeat.set(0.25, 1);
 const clappies = [];
 let clappyFound = false;
+// He's a 3D disc standing on edge (Clappy art on both faces, a yellow rim). Finding him isn't enough: SHOOT him
+// (+£250). He shuts his mouth, rolls over upside down and calls "end board", like the end of a take in Rexy Racer.
+const endBoard = new Audio('endboard.mp3'); endBoard.preload = 'auto';
+const _cq = new THREE.Quaternion(), _cx = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), _cp = new THREE.Vector3();
 function hideClappy(x, y, z, ry = 0, size = 0.22) {
-  const m = addMesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({ map: clappyTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }), x, y, z, { ry, cast: false });
-  const C = { m, t: -1, reveal() {
-    if (C.t >= 0) return; C.t = 0;
-    if (clappyFound) return; clappyFound = true;
-    const who = actor || players[0];
-    credit(2500, who); banner(tag(who) + '🎬 YOU FOUND CLAPPY! +£250', true); sfx.fanfare(); updateHUD();
-  } };
-  clappies.push(C); return C;
+  const tex = clappyTex.clone(); tex.needsUpdate = true;
+  const face = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 });
+  const m = new THREE.Group(); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m);
+  const disc = new THREE.Group(); m.add(disc);                       // disc: the part that rolls over
+  const t = size * 0.13, r = size * 0.47;
+  for (const s of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(size, size), face); f.position.z = s * t / 2; if (s < 0) f.scale.x = -1; disc.add(f); }
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r, r, t, 32, 1, true, 0.9, Math.PI * 2 - 1.8), std(0xf2c21a, { roughness: 0.5, side: THREE.DoubleSide }));
+  rim.rotation.set(Math.PI / 2, 0, -Math.PI / 2); disc.add(rim);    // round the edge, leaving his mouth open
+  const body = new CANNON.Body({ mass: 0, material: mWall, shape: new CANNON.Cylinder(r, r, t, 12) }); world.addBody(body);
+  body.label = 'Clappy';
+  const C = { m, disc, tex, body, t: 0, hit: false, rollT: 0, size,
+    reveal() { C.shown = true; },                                     // rooms call this when they open his hiding place
+    sync() {
+      disc.updateWorldMatrix(true, false); disc.getWorldQuaternion(_cq).multiply(_cx); disc.getWorldPosition(_cp);
+      body.position.set(_cp.x, _cp.y, _cp.z); body.quaternion.set(_cq.x, _cq.y, _cq.z, _cq.w); body.aabbNeedsUpdate = true;
+    } };
+  body.onPea = (p, pt) => {
+    if (C.hit) return true;
+    C.hit = true; C.rollT = 0; tex.offset.x = 0.75;                 // mouth shut
+    try { const a = endBoard.cloneNode(); a.volume = 0.95; a.play().catch(() => {}); } catch (e) {}
+    for (let i = 0; i < 16; i++) spark(pt, 0xffd24a);
+    if (!clappyFound) {
+      clappyFound = true; const who = p.owner || actor || players[0];
+      credit(2500, who); banner(tag(who) + '🎬 YOU SHOT CLAPPY! +£250', true); updateHUD();
+    }
+    return true;
+  };
+  C.sync(); clappies.push(C); return C;
 }
 function updateClappy(dt) {
   for (const C of clappies) {
-    if (C.t < 0) continue;
     C.t += dt;
-    const chomp = C.t < 4;   // chomps away for a few seconds, then grins with his mouth open
-    clappyTex.offset.x = chomp ? (Math.floor(C.t * 9) % 4) * 0.25 : 0;
-    C.m.scale.setScalar(1 + 0.35 * Math.sin(Math.min(C.t, 1) * Math.PI) * Math.exp(-C.t * 1.5));
+    if (!C.hit) C.tex.offset.x = (Math.floor(C.t * 6) % 3) * 0.25;   // chomping away (the open frames)
+    else if (C.rollT < 1) {                                           // rolls over onto his head, with a little hop
+      C.rollT = Math.min(1, C.rollT + dt / 0.7); const k = 1 - (1 - C.rollT) ** 3;
+      C.disc.rotation.z = Math.PI * k; C.disc.position.y = Math.sin(C.rollT * Math.PI) * C.size * 0.35;
+    }
+    C.sync();   // his body follows him (rooms move him: rising out of a box, falling with a shelf…)
   }
 }
 
@@ -777,11 +809,11 @@ function upperRun(x0, x1, zBack, zFront, nz) {
   }
   return made;
 }
-// Clappy's cupboard: it's stuck. Only the 3rd frozen pea on the handle opens it, and until then it just
-// rattles like any stuck door (an ordinary pea on its handle doesn't even peek it open: no clues)
+// Clappy's cupboard: it's stuck. It takes 3 frozen peas (anywhere on the door) to open it, and until then it just
+// rattles like any stuck door (no peeking open, no clues)
 function clappyCupboardHit(D, p, along, ly, P, pt) {
   if (D.isOpen) return;
-  if (p.kind === 'f' && along > D.w * 0.6 && ++D.clappyHits >= 3) {
+  if (p.kind === 'f' && ++D.clappyHits >= 3) {
     D.openDoor();
     if (!secret('cupboard', 200, '🚪 CUPBOARD OPEN!')) award(50, pt);
     D.clappy.reveal();
@@ -1430,8 +1462,8 @@ function spawn(d) {
   const f = F[d.t](d.o || {}, RX);
   const isMag = d.t === 'magnet';
   const fixed = !!(d.fixed ?? f.fixed);   // course pieces: fixed in place, or loose (the editor's tick box)
-  const body = new CANNON.Body({ mass: isMag || fixed ? 0 : f.mass, material: f.slide ? mSlide : mItem, linearDamping: f.slide ? 0.6 : 0.04, angularDamping: 0.5,
-    allowSleep: true, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.6 });
+  const body = new CANNON.Body({ mass: isMag || fixed ? 0 : f.mass, material: f.slide ? mSlide : mItem, linearDamping: f.slide ? 0.6 : 0.04, angularDamping: f.angDamp ?? 0.5,
+    allowSleep: true, sleepSpeedLimit: f.sleepSpeed ?? 0.12, sleepTimeLimit: f.sleepTime ?? 0.6 });
   for (const [s, off, q] of f.shapes) body.addShape(s, off ? new CANNON.Vec3(...off) : undefined, q);
   let rot;
   if (isMag) { body.position.set(d.at[0], d.at[1], FRIDGE_FRONT + 0.03); rot = 0; }
@@ -1478,6 +1510,7 @@ function shoot(pl) {
   if (state !== 'play' || pl.cool > 0 || !pl.ammo.length) return;
   pl.cool = 0.22;
   const kind = pl.ammo.shift(), P = kind === 'f' ? FROZEN : PEA, cam = pl.cam;
+  if (infinitePeas) pl.ammo.push('n');   // ∞: the pod never runs down
   cam.position.copy(pl.eye); cam.rotation.set(pl.pitch, pl.yaw, 0); cam.updateMatrixWorld();
   const dir = cam.getWorldDirection(new THREE.Vector3());
   const start = cam.localToWorld(new THREE.Vector3(0, -0.04, -0.45));
@@ -1520,7 +1553,8 @@ function onPeaCollide(pea, e) {
 // Springy backsplash: an item that slams into a wall, the fridge or a cupboard is
 // kicked back into the room (pinball-bumper style) so it can sail off the worktop.
 function onItemCollide(it, e) {
-  if (e.body.material !== mWall || it.magnet) return;
+  if (e.body.material !== mWall || it.magnet || it.noBump) return;   // (noBump: a room wants this one to be able to end up against a wall)
+  if ((it.bumps || 0) >= 2 || inCab(it.body.position)) return;   // two kicks per pea hit, none inside a cupboard (no endless pinball)
   const c = e.contact, b = it.body;
   const s = c.bi === b ? -1 : 1;
   let ox = c.ni.x * s, oz = c.ni.z * s; const hl = Math.hypot(ox, oz);
@@ -1528,6 +1562,7 @@ function onItemCollide(it, e) {
   ox /= hl; oz /= hl;
   const inSpeed = -(b.velocity.x * ox + b.velocity.z * oz);
   if (inSpeed < TUNE.bumpMin) return;
+  it.bumps = (it.bumps || 0) + 1;
   pending.push(() => {
     const vn = b.velocity.x * ox + b.velocity.z * oz, want = Math.max(TUNE.bump, inSpeed * 0.9);
     if (vn < want) { b.velocity.x += ox * (want - vn); b.velocity.z += oz * (want - vn); b.velocity.y += 0.2; }
@@ -1555,8 +1590,9 @@ function claimBonus(it, who) {
 function knock(it) {
   if (it.knocked || it.course) return;   // course pieces (mx-…) are scenery, never targets
   it.knocked = true; if (!it.optional) knockedCount++;
-  credit(it.pts, it.lastOwner || players[0]);
-  floatText('+' + money(it.pts), it.body.position);
+  const pts = it.pts * (it.mult || 1);   // mult: e.g. ×2 for anything Ruby's space hopper knocked down
+  credit(pts, it.lastOwner || players[0]);
+  floatText('+' + money(pts) + (it.mult > 1 ? ' ×' + it.mult : ''), it.body.position);
   if (it.brk) shatter(it);
   else { sfx.crash(it.mass); if (it.flakes) for (let i = 0; i < 30; i++) addDebris(geoGrain, dmat(it.flakes), it.body.position, 0.012, new THREE.Vector3(rnd(-1, 1), rnd(0.2, 1.2), rnd(-1, 1)), { sy: 0.3 }); }
   if (it.bonus && !it.claimed) claimBonus(it);
@@ -1582,6 +1618,7 @@ const aimRay = new CANNON.RaycastResult(), aimFrom = new CANNON.Vec3(), aimTo = 
 function preStep() {
   for (const p of peas) {
     const b = p.body; if (!b.world) continue;
+    if (p.kind === 'f') b.force.y += b.mass * 9.82 * (1 - FROZEN.g);   // flatter flight
     const v = b.velocity, sp = v.length(); if (sp < 2.5) continue;
     const P = p.kind === 'f' ? FROZEN : PEA, k = (sp * STEP + P.r) / sp;
     _from.copy(b.position); _to.set(b.position.x + v.x * k, b.position.y + v.y * k, b.position.z + v.z * k);
@@ -1598,7 +1635,7 @@ function preStep() {
 }
 function peaHitsItem(p, it, pt, P) {
   const b = p.body, ib = it.body, v = b.velocity;
-  it.lastOwner = p.owner;
+  it.lastOwner = p.owner; it.bumps = 0;
   if (it.magnet && !it.released) { it.released = true; releaseMagnet(it, v); }
   ib.wakeUp(); ib.updateSolveMassProperties();
   const J = new CANNON.Vec3(v.x, v.y, v.z).scale(P.mass * P.punch);
@@ -1630,11 +1667,23 @@ function bouncePea(p, pt, n, P) {
   v.set((v.x - 2 * vn * n.x) * 0.3, (v.y - 2 * vn * n.y) * 0.3, (v.z - 2 * vn * n.z) * 0.3);
   b.position.set(pt.x + n.x * (P.r + 0.003), pt.y + n.y * (P.r + 0.003), pt.z + n.z * (P.r + 0.003));
 }
+// Nothing rolls about for ever: an item that's been creeping along slowly for a while (a can rolling across the floor,
+// a ball wobbling on a shelf) is eased to a stop and put to sleep. A pea or a bump wakes it again as usual.
+function settleItems(dt) {
+  for (const it of items) {
+    const b = it.body;
+    if (it.gone || it.noSettle || it.rail || b.type !== CANNON.Body.DYNAMIC) { it.slowT = 0; continue; }
+    if (b.sleepState === CANNON.Body.SLEEPING) continue;   // (keeps its count: nudged awake by a slow neighbour, it goes straight back to sleep)
+    if (b.velocity.length() < 0.5 && b.angularVelocity.length() < 6) it.slowT = (it.slowT || 0) + dt; else it.slowT = 0;
+    if (it.slowT > 1.5) { const k = Math.max(0, 1 - dt * 3); b.velocity.scale(k, b.velocity); b.angularVelocity.scale(k, b.angularVelocity); }
+    if (it.slowT > 3) { b.velocity.setZero(); b.angularVelocity.setZero(); b.sleep(); }
+  }
+}
 function physics(dt) {
   acc += Math.min(dt, 0.05);
   let n = 0;
   while (acc >= STEP && n < 10) {
-    preStep(); world.step(STEP);
+    preStep(); world.step(STEP); settleItems(STEP);
     while (pending.length) pending.shift()();
     acc -= STEP; n++;
   }
@@ -1718,6 +1767,7 @@ function updateDebris(dt) {
       else { d.rest = true; if (d.flat) d.m.rotation.set(0, d.m.rotation.y, 0); else { d.m.rotation.x = Math.round(d.m.rotation.x / Math.PI) * Math.PI; } }
     }
   }
+  followDecals();
   for (const pd of puddles) if (pd.t < 1) { pd.t = Math.min(1, pd.t + dt / pd.dur); const s = pd.r * (1 - Math.pow(1 - pd.t, 3)); pd.m.scale.set(s, s, 1); }
   for (let i = puffs.length - 1; i >= 0; i--) {
     const f = puffs[i]; f.life -= dt;
@@ -1744,6 +1794,18 @@ const splatMat = t => new THREE.MeshStandardMaterial({ map: t, transparent: true
 const splatTex = splatTexFor('#6cbf2c', 'rgba(40,110,20,.45)', 'rgba(220,255,170,.5)');
 const splatMats = { n: splatTex.map(splatMat), y: splatTexFor('#ecc81f', 'rgba(150,110,10,.45)', 'rgba(255,250,200,.55)').map(splatMat), f: splatTex.map(t => { const m = splatMat(t); m.color.set(0xcff3ff); m.emissive.set(0x2a6f9a); m.emissiveIntensity = 0.25; return m; }) };
 const splatGeo = new THREE.PlaneGeometry(0.095, 0.095), decals = [], _zAxis = new THREE.Vector3(0, 0, 1);
+const _bm = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _b1 = new THREE.Vector3(1, 1, 1);
+function followDecals() {
+  for (const m of decals) {
+    const bd = m.userData.bd; if (!bd) continue;
+    if (!bd.world) { m.visible = false; m.userData.bd = null; continue; }   // the thing it was on has gone (shot off, fallen away)
+    const at = m.userData.at, P = bd.position;
+    if (at[0] === P.x && at[1] === P.y && at[2] === P.z && at[3] === bd.quaternion.w) continue;   // hasn't moved (walls never do)
+    at[0] = P.x; at[1] = P.y; at[2] = P.z; at[3] = bd.quaternion.w;
+    _bm.compose(_bp.copy(P), _bq.copy(bd.quaternion), _b1).multiply(m.userData.local);
+    _bm.decompose(m.position, m.quaternion, m.scale);
+  }
+}
 function splat(bd, pt, n, kind, owner) {
   const m = new THREE.Mesh(splatGeo, splatMats[kind === 'f' ? 'f' : owner && owner.idx === 1 ? 'y' : 'n'][Math.random() * 3 | 0]);
   m.position.copy(pt).addScaledVector(n, 0.002);
@@ -1752,6 +1814,11 @@ function splat(bd, pt, n, kind, owner) {
   scene.add(m);
   const parent = bd.item ? bd.item.g : bd.decalParent;
   if (parent) { parent.updateMatrixWorld(true); parent.attach(m); }
+  else {   // nothing to stick it to: it rides along with the body it hit, and goes when that body goes (so it's never left hanging in mid-air)
+    _bm.compose(_bp.copy(bd.position), _bq.copy(bd.quaternion), _b1);
+    m.updateMatrix(); m.userData.bd = bd; m.userData.local = _bm.invert().multiply(m.matrix);
+    m.userData.at = [bd.position.x, bd.position.y, bd.position.z, bd.quaternion.w];
+  }
   decals.push(m);
   if (decals.length > 400) { const o = decals.shift(); o.parent && o.parent.remove(o); }
   sfx.splat();
@@ -1895,16 +1962,21 @@ function handWheel(r, mat) {
   w.spin = spin; return w;
 }
 // the pea shooter: a toy AA gun. main = body colour, trim = wheels/rings/feet
-const GUN_SCALE = 0.5, EYE_Y = CT + 0.17;   // half-size guns; your eye sits just above your own barrel
+// half-size guns; the gun stands on a 4-legged stand that lifts it GUN_LIFT (world m) off its platform; your eye sits
+// just above your own barrel
+const GUN_SCALE = 0.5, GUN_LIFT = 0.1, EYE_Y = CT + 0.17 + GUN_LIFT;
 function makeGun(main, trim) {
   const root = new THREE.Group(); root.position.set(0, CT, 0); root.scale.setScalar(GUN_SCALE); scene.add(root);
-  root.add(mesh(cyl(0.2, 0.22, 0.04, 32), main, 0, 0.02, 0));
-  for (let i = 0; i < 4; i++) {   // outrigger legs with feet, like a field AA gun
+  const L = GUN_LIFT / GUN_SCALE;   // the lift in model units
+  root.add(mesh(cyl(0.2, 0.22, 0.04, 32), main, 0, 0.02 + L, 0));                 // the hub the gun turns on
+  root.add(mesh(cyl(0.05, 0.065, 0.06, 16), trim, 0, L - 0.03, 0));               // its boss underneath
+  for (let i = 0; i < 4; i++) {   // four splayed legs down to their feet (same footprint as before, just steeper)
     const leg = new THREE.Group(); leg.rotation.y = Math.PI / 4 + i * Math.PI / 2; root.add(leg);
-    leg.add(mesh(new THREE.BoxGeometry(0.34, 0.025, 0.045), main, 0.25, 0.02, 0));
+    const x0 = 0.1, y0 = L + 0.01, x1 = 0.42, y1 = 0.02, len = Math.hypot(x1 - x0, y0 - y1);
+    const bar = mesh(new THREE.BoxGeometry(len, 0.028, 0.045), main, (x0 + x1) / 2, (y0 + y1) / 2, 0); bar.rotation.z = -Math.atan2(y0 - y1, x1 - x0); leg.add(bar);
     leg.add(mesh(cyl(0.04, 0.045, 0.02, 16), trim, 0.42, 0.012, 0));
   }
-  const yawG = new THREE.Group(); yawG.position.y = 0.04; root.add(yawG);
+  const yawG = new THREE.Group(); yawG.position.y = 0.04 + L; root.add(yawG);
   yawG.add(mesh(cyl(0.15, 0.16, 0.035, 28), trim, 0, 0.018, 0));
   for (const x of [-0.1, 0.1]) yawG.add(mesh(new THREE.BoxGeometry(0.03, 0.26, 0.18), main, x, 0.16, 0));
   // Arri layout: pan wheel on the left, tilt wheel at the back
@@ -1982,7 +2054,7 @@ function setMode(two) {
     if (on) {
       const gy = s.y ?? level.gunY ?? CT;
       pl.eye.set(s.x, gy + (EYE_Y - CT), s.z); pl.gun.root.position.set(s.x, gy, s.z);
-      pl.gun.body.position.set(s.x, gy + 0.26 * GUN_SCALE, s.z); pl.gun.body.aabbNeedsUpdate = true;
+      pl.gun.body.position.set(s.x, gy + GUN_LIFT + 0.26 * GUN_SCALE, s.z); pl.gun.body.aabbNeedsUpdate = true;
       if (!pl.gun.body.world) world.addBody(pl.gun.body);
       pl.yaw = s.yaw ?? (s.x || s.z ? Math.atan2(s.x, s.z) : 0);   // no yaw given: face the middle of the room
     } else if (pl.gun.body.world) world.removeBody(pl.gun.body);
@@ -2077,13 +2149,15 @@ function updateScope(pl) {
     + wire(ring(R) + ring(R * 0.62) + ring(R * 0.27), 3)
     + wire(`M${cx - R} ${cy}H${cx - 6}M${cx + 6} ${cy}H${cx + R}M${cx} ${cy - R}V${cy - 6}M${cx} ${cy + 6}V${cy + R}`, 2)
     + `<circle cx="${cx}" cy="${cy}" r="2.5" fill="#ff5a3a"/>`;
-  const marks = [1, 2, 3, 4, 5, 6]; let mi = 0;
+  const marks = [1, 2, 3, 4, 5, 6]; let mi = 0, lastY = -99;
+  const rr = h.range.getBoundingClientRect(), sr = h.svg.getBoundingClientRect(), ry0 = rr.top - sr.top - 8, ry1 = rr.bottom - sr.top + 4;   // (keep marks off the RANGE label)
   for (let i = 0; i < 400 && mi < marks.length; i++) {
-    _pv.y -= 9.82 * 0.004; _pp.addScaledVector(_pv, 0.004);
+    _pv.y -= 9.82 * (P.g ?? 1) * 0.004; _pp.addScaledVector(_pv, 0.004);
     const d = _pp.distanceTo(c);
     if (d >= marks[mi]) {
       const s = toScreen(_pp, cam), off = Math.hypot(s.x - cx, s.y - cy);
-      if (s.ok && off < R - 10 && s.y > cy + 3) {
+      if (s.ok && off < R - 10 && s.y > cy + 3 && s.y - lastY > 15 && !(rr.height && s.y > ry0 && s.y < ry1)) {   // (flat-flying frozen peas bunch the marks up: skip any that would overlap)
+        lastY = s.y;
         const w = 22 + marks[mi] * 6;
         svg += wire(`M${s.x - w} ${s.y}H${s.x + w}`, 1.5) + `<text x="${s.x + w + 5}" y="${s.y + 4}">${marks[mi]}m</text>`;
       }
@@ -2176,7 +2250,7 @@ function renderPod(pl) {
   const h = pl.hud, a = pl.ammo; h.peaRow.innerHTML = '';
   for (let i = 0; i < Math.min(10, a.length); i++) { const d = document.createElement('div'); d.className = 'pea' + (a[i] === 'f' ? ' f' : ''); h.peaRow.appendChild(d); }
   const fz = a.filter(x => x === 'f').length;
-  h.ammoNum.innerHTML = (fz ? `<span class="fz">❄×${fz}</span>` : '') + `×${a.length}`;
+  h.ammoNum.innerHTML = (fz ? `<span class="fz">❄×${fz}</span>` : '') + (infinitePeas ? '×∞' : `×${a.length}`);
   const next = a[0];
   pl.nextPea.visible = !!next; pl.nextPea.material = next === 'f' ? M.frozenPea : pl.peaMat;
   for (const b of [pl.vmBarrel, pl.gun.barrel]) b.material = next === 'f' ? pl.frostMat : pl.barrelMat;   // frosty while a frozen pea is loaded
@@ -2303,14 +2377,15 @@ function rideKit(o) {
 function hideGuns() { for (const pl of players) { pl.gun.root.visible = false; if (pl.gun.body.world) world.removeBody(pl.gun.body); } }
 const rp = createPlayers(rideKit({
   id: 'peashooter', canvas,                         // controls stay saved under 'peashooter.controls'
-  title: 'Pea Shooter', logo: 'pea-shooter-logo.webp', headArt: TURRET_SVG,
+  title: 'Pea Shooter', logo: 'pea-shooter-logo.webp', headArt: TURRET_SVG, modesFirst: true,   // 1P / 2P / Controls above the how-to list
   actions: [
     { id: 'fire', label: 'Fire', verb: 'shoot', keys: ['KeyX', 'Comma'], pad: 'RT', shared: ['LT', 'RT'], mouse: 0, touch: 'FIRE' },
     { id: 'zoom', label: 'Zoom', verb: 'look down the sight', keys: ['KeyZ', 'KeyM'], pad: 'LT', shared: ['LB', 'RB'], mouse: 2, touch: 'AIM', latch: true },
   ],
-  menuExtra: () => LEVEL_LIST.length > 1
+  menuExtra: () => (LEVEL_LIST.length > 1
     ? `<div class="lvlpick">${LEVEL_LIST.map((l, i) => `<button class="lv ${l.id === level.id ? 'on' : 'ghost'}" data-m="L:${l.id}">${i + 1} · ${l.name}</button>`).join('')}</div>`
-    : `<div class="sub">Level ${levelNo()} · ${level.name}</div>`,
+    : `<div class="sub">Level ${levelNo()} · ${level.name}</div>`)
+    + `<label class="infpick"><input type="checkbox" id="infPeas" ${infinitePeas ? 'checked' : ''}> <b>∞ Infinite peas</b> <span>(just for fun: no leaderboard score)</span></label>`,
   onMenu: m => { if (m.startsWith('L:')) goLevel(m.slice(2)); },
   howTo: () => [
     ['🎯', `Knock <b>everything</b> ${room.goal || 'off the worktops'} and onto the floor. Breakables are worth more.`],
@@ -2319,7 +2394,7 @@ const rp = createPlayers(rideKit({
     ['🔍', `…hard enough to open things. This ${room.noun || 'room'} has <b>${Object.keys(SECRETS).length} secrets</b>.`],
     ['⏱️', `<b>${level.peas} peas</b> each and <b>${fmt(level.time)}</b> on the clock.`],
   ],
-  pauseInfo: () => `${knockedCount} / ${requiredTotal} knocked off · ${active().map(pl => (twoP ? pl.name + ' ' : '') + pl.ammo.length + ' peas').join(' · ')}`,
+  pauseInfo: () => `${knockedCount} / ${requiredTotal} knocked off · ${active().map(pl => (twoP ? pl.name + ' ' : '') + (infinitePeas ? '∞' : pl.ammo.length) + ' peas').join(' · ')}`,
   quit: false,                                      // as before: Resume or Controls (the desktop app adds its own Quit)
   onStart: n => { audio(); setMode(n === 2); resetPlayers(); updateHUD(); },
   onState: st => { if (state !== 'edit') state = st; },   // the template's menu / play / paused / controls / over
@@ -2327,13 +2402,18 @@ const rp = createPlayers(rideKit({
       <br><small>Auto lowers the detail by itself if the game runs slowly.</small></div>`,
   onControls: (a, b) => { if (a === 'gfx') setGfx(b.dataset.v); },
 }));
+document.addEventListener('change', e => {   // the ∞ Infinite peas tick box on the title card
+  if (e.target.id !== 'infPeas') return;
+  infinitePeas = e.target.checked; try { localStorage.setItem('peashooter.infinite', infinitePeas ? '1' : '0'); } catch (er) {}
+  for (const pl of players) if (pl.hud) renderPod(pl);
+});
 const menu = () => rp.menu();
 const pause = () => rp.pause();
 function end(reason) {
   if (state !== 'play') return;
   rp.end();   // state → 'over', and the mouse is let go
   const total = requiredTotal, pct = knockedCount / total, clear = knockedCount === total;
-  const bonuses = active().map(pl => { const b = clear ? pl.ammo.length * 20 + Math.ceil(timeLeft) * 10 : 0; pl.score += b; score += b; return b; });
+  const bonuses = active().map(pl => { const b = clear ? (infinitePeas ? 0 : pl.ammo.length * 20) + Math.ceil(timeLeft) * 10 : 0; pl.score += b; score += b; return b; });
   const stars = clear ? 3 : pct >= 0.8 ? 2 : pct >= 0.5 ? 1 : 0;
   (stars ? sfx.win : sfx.lose)();
   const title = clear ? 'Kitchen cleared!' : reason === 'time' ? "Time's up!" : 'Out of peas!';
@@ -2347,10 +2427,11 @@ function end(reason) {
     <div class="stars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">★</span>`).join('')}</div>
     <div class="stat"><b>${knockedCount}</b> / ${total} knocked off (${Math.round(pct * 100)}%)</div>
     <div class="stat">Cupboard valuables: <b>${valuables}</b> / ${vTotal}</div>
-    ${clear && !twoP ? `<div class="stat">Bonus: ${a.ammo.length} peas × £2 + ${Math.ceil(timeLeft)}s × £1 = <b>${money(bonuses[0])}</b></div>` : ''}
+    ${clear && !twoP ? `<div class="stat">Bonus: ${infinitePeas ? '' : `${a.ammo.length} peas × £2 + `}${Math.ceil(timeLeft)}s × £1 = <b>${money(bonuses[0])}</b></div>` : ''}
+    ${infinitePeas ? '<div class="stat inf">∞ Infinite peas: just for fun, this score doesn’t go on the leaderboard</div>' : ''}
     ${twoP ? `<div class="stat"><span class="p1">P1</span> damage bill <b class="bill">£0</b></div><div class="stat"><span class="p2">P2</span> damage bill <b class="bill">£0</b></div><div class="winner">${winner}</div>`
            : `<div class="stat">Damage bill <b class="bill">£0</b></div>`}
-    ${clappyFound ? '<div class="stat">🎬 <b>You found Clappy!</b></div>' : ''}
+    ${clappyFound ? '<div class="stat">🎬 <b>You shot Clappy!</b></div>' : ''}
     <div class="secrets">${Object.entries(SECRETS).map(([k, v]) => `<span class="${found.has(k) ? 'on' : ''}">${found.has(k) ? v : '🔒 ???'}</span>`).join('')}</div><br>
     <button data-m="again">Play again</button>`, () => location.reload());
     const t0 = performance.now(), bills = [...$('card').querySelectorAll('.bill')], targets = twoP ? [a.score, b.score] : [score];
@@ -2563,7 +2644,9 @@ requestAnimationFrame(frame);
 // handy hooks for testing in the console
 window.PS = { get state() { return state; }, PEA, FROZEN, TUNE, items: () => items, players,
   aim(y, p, i = 0) { players[i].yaw = y; players[i].pitch = p; }, shoot: (i = 0) => shoot(players[i]), start: m => rp.start(+m || 1), world, ammo: (i = 0) => players[i].ammo, rp,
-  doors, MW, FZ, WINDOW, FEEDER, lamps, found, giveFrozen(n, i = 0) { for (let k = 0; k < n; k++) players[i].ammo.unshift('f'); renderPod(players[i]); },
+  get infinite() { return infinitePeas; }, set infinite(v) { infinitePeas = !!v; }, scoreCounts,
+  get clappies() { return clappies; }, get clappyFound() { return clappyFound; }, money: () => players.map(p => p.money),
+  doors, MW, FZ, WINDOW, FEEDER, lamps, found, decals, giveFrozen(n, i = 0) { for (let k = 0; k < n; k++) players[i].ammo.unshift('f'); renderPod(players[i]); },
   setAds(v, i = 0) { players[i].forceAds = v; }, end, get tour() { return tour; }, tourStep(sec) { for (let i = 0; i < sec * 60; i++) tourUpdate(1 / 60); },
   sim(sec) { for (let i = 0; i < sec * 60; i++) { tick(1 / 60); players.forEach(p => p.cool = 0); } } };
 </script>

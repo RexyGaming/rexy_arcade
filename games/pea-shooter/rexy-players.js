@@ -14,7 +14,8 @@
 //  See README.md next to this file for how to use it. Copy this file into the game's folder; don't edit the copy.
 //  Fix it here in Rexy Arcade/lib/players/ and copy it again.
 // =====================================================================
-export const KIT_VERSION = '1.6.5';   // 1.6.5: Sensitivity ×1 by default on every device (saved values reset once); Null drift band = the biggest reading at rest, no margin
+export const KIT_VERSION = '1.6.6';   // 1.6.6: opt.modesFirst: the 1P / 2P / Controls buttons (and key summary) sit above the how-to list
+                                      // (was: 1.6.5)   // 1.6.5: Sensitivity ×1 by default on every device (saved values reset once); Null drift band = the biggest reading at rest, no margin
                                       // 1.6.4: 1.6.4: "One pad, two players" only on a game deck (Steam Deck, ROG Ally, Legion Go) or with opt.sharedPad: true
                                       // 1.6.3: Null drift: measure the bound axes at rest and ignore that much either side
                                       // 1.6.2: Rexy Wheels joystick = axes 3/4, ×3 speed; bound axes are linear with no deadband; Wheel feel removed
@@ -224,15 +225,17 @@ export function createPlayers(o) {
     const extra = opt.menuExtra ? opt.menuExtra() : '';
     const lines = (opt.howTo ? opt.howTo() : []).map(([icon, html]) => `<li data-i="${icon}">${html}</li>`);
     lines.splice(opt.controlsLineAt ?? 1, 0, `<li data-i="🎮">${howToControl()}</li>`);
+    const modes = `<div class="rxp-modes modes">${maxP === 2 ? '<button data-m="1">1 Player</button><button data-m="2">2 Players</button>' : '<button data-m="1">Play</button>'}<span class="rxp-break"></span><button class="ghost" data-m="c">🎮 Controls</button></div>`;
+    const keys = `<div class="rxp-keys keys">${maxP === 2 ? `<span class="p1">P1</span> ${ctlSummary(0)} &nbsp; <span class="p2">P2</span> ${ctlSummary(1)}` : ctlSummary(0)}</div>`;
     showCard(`<div class="rxp-menuhead menuhead">
       ${opt.arcadeLogo ? `<img class="rxp-rexy" src="${opt.arcadeLogo}" alt="Rexy Arcade"><div class="rxp-presents">presents</div>` : ''}
       ${opt.logo ? `<img class="rxp-gamelogo" src="${opt.logo}" alt="${opt.title}">` : `<div class="rxp-title">${opt.title}</div>`}
       ${opt.headArt || ''}
       </div>
       ${extra}
+      ${opt.modesFirst ? modes + keys : ''}
       <ul>${lines.join('')}</ul>
-      <div class="rxp-modes modes">${maxP === 2 ? '<button data-m="1">1 Player</button><button data-m="2">2 Players</button>' : '<button data-m="1">Play</button>'}<span class="rxp-break"></span><button class="ghost" data-m="c">🎮 Controls</button></div>
-      <div class="rxp-keys keys">${maxP === 2 ? `<span class="p1">P1</span> ${ctlSummary(0)} &nbsp; <span class="p2">P2</span> ${ctlSummary(1)}` : ctlSummary(0)}</div>
+      ${opt.modesFirst ? '' : modes + keys}
       ${isIPhone && !standalone ? '<div class="rxp-keys keys tip">📱 For full screen on iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>, then play from the icon.</div>' : ''}
       <div class="rxp-credits credits">Developed by <b>Rexy Gaming</b> · <a href="https://www.rexygaming.com" target="_blank" rel="noopener">www.rexygaming.com</a><br>Game design by <b>${opt.designer}</b></div>`,
       m => m === 'c' ? controlsMenu('menu') : m === '1' || m === '2' ? start(+m) : opt.onMenu && opt.onMenu(m));
