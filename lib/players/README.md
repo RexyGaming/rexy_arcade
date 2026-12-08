@@ -169,6 +169,9 @@ Each player's entry from `rp.poll(dt)` has:
 | `onStart(n)`, `onPause()`, `onResume()`, `onQuit()` | — | Hooks. Without `onQuit`, Quit goes back to the title card. |
 | `pauseInfo()` | — | A line of HTML under "Paused" (e.g. the score). |
 | `quit` | `true` | Set to `false` to hide Quit on the pause card. |
+| `pauseExtra()` | — | Extra buttons in the pause card's button row (`<button class="ghost" data-m="…">`). Their clicks go to `onMenu(m)`. |
+| `exitButton` | `true` | **← Exit to arcade**, shown only when the game is running inside the Rexy Arcade page. `true` = on the title card and the pause card, `'pause'` = pause card only (for a game with its own title-card exit), `false` = never. |
+| `onExit()` | — | Runs instead of the kit's exit, so a game can tidy up (stop sound, save) first. Finish with `exitToArcade()` (exported) to actually leave. `rp.exit()` does the same as the button; `rp.inArcade` says whether there's an arcade to go back to, for a game's own result cards. |
 | `controlsExtra()` / `onControls(a, btn)` | — | Extra rows in the Controls card (e.g. a Graphics row using `<button class="seg sm" data-a="gfx" data-v="2">`). |
 | `stickLabel` | `'Move'` / `'Aim'` | What movement is called in the menus. |
 | `designer` | `'Rob Portazier'` | The "Game design by" credit. |
