@@ -227,7 +227,7 @@
   {
     "id": "level-one-the-butterfly-effect",
     "title": "Rexy Racer — Level One -  The Butterfly Effect",
-    "description": "Three laps of a figure of eight, over the bridge one way and under it the other.",
+    "description": "Three laps of a figure of eight. Pick a car, and chase a ghost.",
     "thumb": "art/level-one-the-butterfly-effect.png",
     "url": "games/racer/index.html?level=level-one-the-butterfly-effect",
     "inputs": [
