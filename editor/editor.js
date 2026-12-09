@@ -1,4 +1,6 @@
 'use strict';
+// Stamped on the check worker's URL so a reloaded editor never runs a cached check.js.
+const BOOT = Date.now();
 // ============================================================
 // Rexy Racer level editor.
 // Draw roads (smooth curves, straight lines or snap-together track pieces,
@@ -25,9 +27,13 @@ const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').repl
 const PAL = {
   cone:    { base: '#28231d', body: '#a95c3c', band: '#bdb7b1', tip: '#8d482a' },
   barrel:  { rim: '#3a2a1e', body: '#553522', hoop: '#b5713a', top: '#704931' },
-  barrier: { body: '#716c66', edge: '#302d2b', light: '#8c8580' }
+  barrier: { body: '#716c66', edge: '#302d2b', light: '#8c8580' },
+  tyres:   { body: '#23252a', edge: '#0d0e11', hoop: '#3c4149', paint: '#d8dde4' },
+  // painted ground, drawn as a wash so the road under it still reads
+  zone:    { ice: { fill: 'rgba(120,200,255,.26)', edge: '#8fd4ff', name: 'Slippery' } }
 };
-const OBS = { cone: { h: 30 }, barrel: { h: 38 }, barrier: { hx: 100, hy: 26 } };
+const OBS = { cone: { h: 30 }, barrel: { h: 38 }, barrier: { hx: 100, hy: 26 },
+              tyres: { hx: 110, hy: 30 } };
 
 // ---------- project ----------
 function blankProject() {
@@ -36,17 +42,18 @@ function blankProject() {
       id: 'my-level', title: 'My Level', byline: '', blurb: 'Steady hands. Follow the track, don\'t touch the walls.',
       tips: [], badges: ['rexy', 'aco', 'tinytape'], startStyle: 'dot', boardKey: null,
       coinR: 55, coinBonus: 0.5, edgePad: 50, gold: 30, silver: 45, bronze: 60, kerbs: [],
+      mode: 'trial', laps: 3,
       arcade: { description: '', credit: '' },
       look: { backdrop: null, road: null, grass: null, stickers: [] }
     },
-    roads: [], obstacles: [], coins: [], checkpoints: [],
+    roads: [], obstacles: [], coins: [], checkpoints: [], gates: [],
     start: [0, 0], finish: [2400, 0], finishYaw: 0
   };
 }
 function projectFromLevel(doc, entry) {
   const N = C.normalise(doc), p = blankProject(), lv = p.level;
   for (const k of ['id', 'title', 'byline', 'blurb', 'tips', 'badges', 'startStyle', 'boardKey', 'coinR', 'coinBonus',
-                   'edgePad', 'gold', 'silver', 'bronze', 'kerbs'])
+                   'edgePad', 'gold', 'silver', 'bronze', 'kerbs', 'mode', 'laps'])
     if (N[k] !== undefined) lv[k] = clone(N[k]);
   lv.arcade = Object.assign({ description: '', credit: '' }, doc.arcade || {});
   if (entry) {
@@ -70,6 +77,7 @@ function projectFromLevel(doc, entry) {
     ? clone(doc.editor.roads)
     : N.roads.map(r => ({ kind: 'poly', w: r.w, ctrl: clone(r.p) }));
   p.obstacles = clone(N.obstacles); p.coins = clone(N.coins); p.checkpoints = clone(N.checkpoints);
+  p.gates = clone(N.gates);
   p.start = clone(N.start); p.finish = clone(N.finish); p.finishYaw = N.finishYaw || 0;
   return p;
 }
@@ -78,7 +86,14 @@ function loadProject() {
     const s = store.get(KEY.project);
     if (s) {
       const p = JSON.parse(s);
-      if (p && p.level && Array.isArray(p.roads)) { p.level.look = p.level.look || { backdrop: null, road: null, grass: null }; p.level.look.stickers = p.level.look.stickers || []; return p; }
+      if (p && p.level && Array.isArray(p.roads)) {
+        p.level.look = p.level.look || { backdrop: null, road: null, grass: null }; p.level.look.stickers = p.level.look.stickers || [];
+        // League arrived after the first projects were saved
+        if (!Array.isArray(p.gates)) p.gates = [];
+        if (p.level.mode !== 'league') p.level.mode = 'trial';
+        p.level.laps = Math.max(1, Math.round(+p.level.laps || 3));
+        return p;
+      }
     }
   } catch (e) {}
   return blankProject();
@@ -127,6 +142,33 @@ const loadImg = src => new Promise((res, rej) => {
   const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('unreadable image')); i.src = src;
 });
 
+// ---------- League gates ----------
+// A gate is just two points: [[x1,y1],[x2,y2]]. Which way through it counts is
+// its own winding - the forward direction is the line turned 90 degrees, and
+// RacerCore.crossGate agrees, so there is one definition of "forwards" shared by
+// the editor, the drawing and the game.
+const gateInfo = g => C.gateInfo(g);
+function gateFromRoad(wx, wy) {
+  const at = WORLD && WORLD.roadAt(wx, wy);
+  const deg = at ? at.deg : 0;
+  // A gate has to reach right across everywhere a player can still be on the
+  // road, which is half its width plus the edge tolerance - otherwise you could
+  // squeak round the end of one without ever leaving the tarmac.
+  const pad = P.level.edgePad || 0;
+  const half = Math.max(120, (at && at.w ? at.w : 2 * RULES.markerR * 4) / 2 + pad);
+  const a = deg * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
+  // Across the road, wound so that driving along the road counts: the way
+  // through a gate is its line turned 90 degrees, so the line has to run
+  // clockwise of the direction of travel.
+  return [[r1(wx - dy * half), r1(wy + dx * half)], [r1(wx + dy * half), r1(wy - dx * half)]];
+}
+function gateSet(g, mid, deg, len) {
+  const a = deg * Math.PI / 180, hx = Math.cos(a) * len / 2, hy = Math.sin(a) * len / 2;
+  g[0] = [r1(mid[0] - hx), r1(mid[1] - hy)];
+  g[1] = [r1(mid[0] + hx), r1(mid[1] + hy)];
+}
+function flipGate(g) { const a = g[0]; g[0] = g[1]; g[1] = a; }
+
 function roadValid(r) { return r.kind === 'pieces' ? !!(r.pieces && r.pieces.length) : !!(r.ctrl && r.ctrl.length >= 2); }
 
 // ---------- compiled state: polylines + the collision world ----------
@@ -134,11 +176,11 @@ let CR = [], WORLD = null, KERB_PATH = null, KERB_SIG = '';
 function compile(withAssets) {
   const lv = P.level, out = { format: 'rexy-racer-level', version: 1 };
   for (const k of ['id', 'title', 'byline', 'blurb', 'tips', 'badges', 'boardKey', 'startStyle', 'coinR', 'coinBonus',
-                   'edgePad', 'gold', 'silver', 'bronze'])
+                   'edgePad', 'gold', 'silver', 'bronze', 'mode', 'laps'])
     if (lv[k] != null) out[k] = lv[k];
   out.roads = CR.filter(Boolean);
   out.kerbs = lv.kerbs;
-  out.obstacles = P.obstacles; out.coins = P.coins; out.checkpoints = P.checkpoints;
+  out.obstacles = P.obstacles; out.coins = P.coins; out.checkpoints = P.checkpoints; out.gates = P.gates;
   out.start = P.start; out.finish = P.finish; out.finishYaw = P.finishYaw;
   if (withAssets) {
     const look = lv.look || {};
@@ -228,6 +270,7 @@ const ICON = {
   barrier: '<rect x="2" y="7" width="16" height="6" rx="1" fill="#8c8580"/>',
   coin: '<circle cx="10" cy="10" r="7" fill="#f6be1a"/><circle cx="10" cy="10" r="4.2" fill="none" stroke="#7a5400" stroke-width="1.2"/>',
   checkpoint: '<circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.4"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/>',
+  gate: '<path d="M2 12h16" stroke="#F6BE1A" stroke-width="3" stroke-linecap="round"/><circle cx="2.5" cy="12" r="2" fill="#F6BE1A"/><circle cx="17.5" cy="12" r="2" fill="#F6BE1A"/><path d="M6 8l4 3 4-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
   start: '<circle cx="10" cy="10" r="7" fill="#ce2a7c"/>',
   finish: '<rect x="4" y="2" width="12" height="16" fill="#eee"/><path d="M4 2h6v4H4zM10 6h6v4h-6zM4 10h6v4H4zM10 14h6v4h-6z" fill="#11151b"/>',
   sticker: '<path d="M4 3h9l4 4v10H4z" fill="#F6BE1A" opacity=".85"/><path d="M13 3v4h4" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8.5" cy="10.5" r="2.2" fill="#131822"/>',
@@ -243,9 +286,11 @@ const TOOLS = [
   { id: 'cone', key: 'K', name: 'Cone', help: 'Click to place a cone. Clappy clipping it is a penalty; driving through it is out.' },
   { id: 'barrel', key: 'B', name: 'Barrel', help: 'Click to place a barrel — a bigger round obstacle.' },
   { id: 'barrier', key: 'R', name: 'Barrier', help: 'Click to place a barrier. It lands across the road; <b>Q</b>/<b>E</b> rotate, length in Selection.' },
+  { id: 'tyres', key: 'Y', name: 'Tyre wall', help: 'Click to place a wall of tyres. It lands along the road; <b>Q</b>/<b>E</b> rotate, length in Selection. In League a tyre wall <b>gives</b>: touch one and it knocks your speed down for a quarter of a second, then you wind back up. The cheapest thing on the course to hit, so it marks the edge of the road without ending anybody\'s lap. Good for the outside of a corner.' },
   { id: 'coin', key: 'O', name: 'Coin', help: 'Click to place a coin. The check gives each coin 0–3 stars for the skill it takes: tight gaps and detours off the racing line score, freebies on the line don\'t. Watch the Clappy probe to find tight spots.' },
   { sep: true },
-  { id: 'checkpoint', key: 'P', name: 'Check&shy;point', help: 'Clappy must pass through every checkpoint circle before the finish counts. Use them to stop short cuts.' },
+  { id: 'checkpoint', key: 'P', name: 'Check&shy;point', help: 'Trial levels: Clappy must pass through every checkpoint circle before the finish counts. Use them to stop short cuts.' },
+  { id: 'gate', key: 'N', name: 'Gate', help: 'League levels: the <b>start/finish line</b>, drawn right across the track. Click the road to drop one; it lines itself up and faces the way you drive. Laps count themselves off the course now, so <b>one line is all a League course needs</b> — any further gates do nothing. <b>Q</b>/<b>E</b> rotate, length and direction in Selection.' },
   { id: 'start', key: 'S', name: 'Start', help: 'Click to move the start.' },
   { id: 'finish', key: 'F', name: 'Finish', help: 'Click to move the finish. The strip lines itself up with the road; <b>Q</b>/<b>E</b> to adjust.' },
   { sep: true },
@@ -425,6 +470,11 @@ function rotHandle(s) {
     const a = (P.finishYaw || 0) * Math.PI / 180, d = 50 + px(30);
     return { x: P.finish[0] + Math.cos(a) * d, y: P.finish[1] + Math.sin(a) * d, cx: P.finish[0], cy: P.finish[1] };
   }
+  if (s.t === 'gate') {
+    const g = P.gates[s.i]; if (!g) return null;
+    const gi = gateInfo(g), d = gi.len / 2 + px(26), a = gi.deg * Math.PI / 180;
+    return { x: gi.mid[0] + Math.cos(a) * d, y: gi.mid[1] + Math.sin(a) * d, cx: gi.mid[0], cy: gi.mid[1] };
+  }
   return null;
 }
 
@@ -459,6 +509,10 @@ function hit(wx, wy) {
     const a = (P.finishYaw || 0) * Math.PI / 180, dx = wx - P.finish[0], dy = wy - P.finish[1];
     const lx = Math.abs(dx * Math.cos(a) + dy * Math.sin(a)), ly = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
     if (lx <= 50 + tol && ly <= finishRows() * 25 + tol) return { t: 'finish' };
+  }
+  for (let i = P.gates.length - 1; i >= 0; i--) {
+    const g = P.gates[i];
+    if (C.segDist(wx, wy, g[0][0], g[0][1], g[1][0], g[1][1]) < Math.max(26, px(8))) return { t: 'gate', i };
   }
   for (let i = P.checkpoints.length - 1; i >= 0; i--)
     if (Math.hypot(P.checkpoints[i][0] - wx, P.checkpoints[i][1] - wy) < Math.max(70, px(10))) return { t: 'cp', i };
@@ -496,6 +550,7 @@ function objPos(s) {
     case 'coin': return [P.coins[s.i].x, P.coins[s.i].y];
     case 'obs': return [P.obstacles[s.i].x, P.obstacles[s.i].y];
     case 'cp': return P.checkpoints[s.i];
+    case 'gate': return gateInfo(P.gates[s.i]).mid;
     case 'start': return P.start;
     case 'finish': return P.finish;
   }
@@ -508,6 +563,7 @@ function setObjPos(s, x, y) {
     case 'coin': P.coins[s.i].x = x; P.coins[s.i].y = y; break;
     case 'obs': P.obstacles[s.i].x = x; P.obstacles[s.i].y = y; break;
     case 'cp': P.checkpoints[s.i] = [x, y]; break;
+    case 'gate': { const g = P.gates[s.i], gi = gateInfo(g); gateSet(g, [x, y], gi.deg, gi.len); break; }
     case 'start': P.start = [x, y]; break;
     case 'finish': P.finish = [x, y]; break;
   }
@@ -583,7 +639,7 @@ function placeTool(type) {
   return (wx, wy) => {
     const hh = hit(wx, wy);
     if (hh && ((type === 'coin' && hh.t === 'coin') || (type === 'checkpoint' && hh.t === 'cp') ||
-               ((type === 'cone' || type === 'barrel' || type === 'barrier') && hh.t === 'obs'))) {
+               ((type === 'cone' || type === 'barrel' || type === 'barrier' || type === 'tyres') && hh.t === 'obs'))) {
       select(hh); startMove(hh, wx, wy); return;
     }
     if (hh && hh.t === 'rot') { begin(); UI.drag = { kind: 'rot' }; return; }
@@ -593,7 +649,10 @@ function placeTool(type) {
     else if (type === 'checkpoint') { P.checkpoints.push([r1(wx), r1(wy)]); s = { t: 'cp', i: P.checkpoints.length - 1 }; }
     else {
       const o = Object.assign({ t: type, x: r1(wx), y: r1(wy) }, clone(OBS[type]));
+      // a barrier lands ACROSS the road to block it; a tyre wall lands ALONG it,
+      // because a tyre wall lines the outside of a corner rather than shutting it
       if (type === 'barrier') { const at = WORLD.roadAt(wx, wy); o.a = at ? normDeg(at.deg + 90) : 0; }
+      if (type === 'tyres') { const at = WORLD.roadAt(wx, wy); o.a = at ? normDeg(at.deg) : 0; }
       P.obstacles.push(o); s = { t: 'obs', i: P.obstacles.length - 1 };
     }
     rebuild();
@@ -669,7 +728,20 @@ const DOWN = {
     renderSel(); renderTool();
   },
   cone: placeTool('cone'), barrel: placeTool('barrel'), barrier: placeTool('barrier'),
+  tyres: placeTool('tyres'),
   coin: placeTool('coin'), checkpoint: placeTool('checkpoint'),
+  gate(wx, wy) {
+    const hh = hit(wx, wy);
+    if (hh && hh.t === 'rot') { begin(); UI.drag = { kind: 'rot' }; return; }
+    if (hh && hh.t === 'gate') { select(hh); startMove(hh, wx, wy); return; }
+    begin();
+    P.gates.push(gateFromRoad(wx, wy));
+    if (P.level.mode !== 'league') P.level.mode = 'league';   // placing a gate is what makes it a League course
+    rebuild();
+    const s = { t: 'gate', i: P.gates.length - 1 };
+    UI.sel = s; renderSel(); renderTool(); renderLevel();
+    UI.drag = { kind: 'move', s, ox: 0, oy: 0 };
+  },
   start(wx, wy) { const s = { t: 'start' }; begin(); P.start = [r1(wx), r1(wy)]; rebuild(); select(s); UI.drag = { kind: 'move', s, ox: 0, oy: 0 }; },
   finish(wx, wy) {
     const hh = hit(wx, wy);
@@ -781,6 +853,7 @@ function deleteSel() {
   } else if (s.t === 'obs') mutate(() => P.obstacles.splice(s.i, 1));
   else if (s.t === 'coin') mutate(() => P.coins.splice(s.i, 1));
   else if (s.t === 'cp') mutate(() => P.checkpoints.splice(s.i, 1));
+  else if (s.t === 'gate') mutate(() => P.gates.splice(s.i, 1));
   else if (s.t === 'stk') mutate(() => P.level.look.stickers.splice(s.i, 1));
   else { toast('The start and finish can be moved but not deleted.'); return; }
   select(null);
@@ -796,6 +869,7 @@ function rotateSel(dir, fine) {
   if (s.t === 'obs') mutate(() => { const o = P.obstacles[s.i]; if (o.h != null) return; o.a = normDeg((o.a || 0) + step); });
   else if (s.t === 'stk') mutate(() => { const st = P.level.look.stickers[s.i]; st.a = normDeg((st.a || 0) + step); });
   else if (s.t === 'finish') mutate(() => { P.finishYaw = normDeg((P.finishYaw || 0) + step); });
+  else if (s.t === 'gate') mutate(() => { const g = P.gates[s.i], gi = gateInfo(g); gateSet(g, gi.mid, normDeg(gi.deg + step), gi.len); });
   else if (s.t === 'road' && P.roads[s.i].kind === 'pieces') mutate(() => { const o = P.roads[s.i].origin; o.deg = normDeg(o.deg + step); });
 }
 function nudgeSel(dx, dy) {
@@ -820,6 +894,28 @@ function addPiece(kind) {
   });
 }
 function popPiece() { const r = selRoad(); if (r && r.kind === 'pieces' && r.pieces.length) mutate(() => r.pieces.pop()); }
+// Spread gates round the course the player actually drives: the longest road,
+// starting from whichever point on it is nearest the start.
+function autoGates(n) {
+  const roads = CR.filter(Boolean);
+  if (!roads.length) { toast('The start/finish line follows a drawn road \u2014 there are none yet.'); return; }
+  let road = roads[0];
+  for (const r of roads) if (RacerGen.polyLen(r.p) > RacerGen.polyLen(road.p)) road = r;
+  // rotate the polyline so it begins at the point nearest the start
+  let bi = 0, bd = Infinity;
+  for (let i = 0; i < road.p.length; i++) {
+    const d = Math.hypot(road.p[i][0] - P.start[0], road.p[i][1] - P.start[1]);
+    if (d < bd) { bd = d; bi = i; }
+  }
+  const pts = road.p.slice(bi).concat(road.p.slice(0, bi + 1));
+  const g = RacerGen.gatesRound(pts, clamp(Math.round(n), 1, 12), road.w, P.level.edgePad || 0, WORLD);
+  mutate(() => { P.gates = g; if (P.level.mode !== 'league') P.level.mode = 'league'; });
+  select(null); renderLevel();
+  toast(g.length === 1
+    ? 'Start/finish line laid across the road by the start. Drag it if it sits badly, and check the chevrons point the way you drive.'
+    : g.length + ' gates laid round the course. Only gate 1 is used, as the start/finish line \u2014 the rest do nothing now that laps count themselves.');
+}
+
 function autoCheckpoints() {
   const roads = CR.filter(Boolean);
   if (!roads.length) { toast('Auto checkpoints follow drawn roads — there are none yet.'); return; }
@@ -941,6 +1037,7 @@ function draw() {
   }
 
   drawCheckpoints();
+  drawGates();
   drawFinish();
   drawStart();
   drawObstacles();
@@ -992,6 +1089,30 @@ function drawCheckpoints() {
   });
   ctx.setLineDash([]);
 }
+// Gates are lines, so they are drawn as lines: a bar across the track with
+// chevrons showing which way through counts and a dot at each end, because the
+// ends are the whole point - drive round one and you have missed the gate.
+function drawGates() {
+  P.gates.forEach((g, i) => {
+    const gi = gateInfo(g), sel = UI.sel && UI.sel.t === 'gate' && UI.sel.i === i;
+    const bad = CHECK && !checkStale() && CHECK.gates && CHECK.gates[i] && CHECK.gates[i] !== 'ok';
+    const line = bad ? '#ff5a4a' : i === 0 ? '#f2f4f8' : '#F6BE1A';
+    ctx.save();
+    ctx.translate(gi.mid[0], gi.mid[1]);
+    ctx.rotate(gi.deg * Math.PI / 180);        // +x along the gate, +y the way through
+    ctx.strokeStyle = line; ctx.lineWidth = px(sel ? 4 : 2.6); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-gi.len / 2, 0); ctx.lineTo(gi.len / 2, 0); ctx.stroke();
+    ctx.fillStyle = line;
+    for (const x of [-gi.len / 2, gi.len / 2]) { ctx.beginPath(); ctx.arc(x, 0, px(4), 0, Math.PI * 2); ctx.fill(); }
+    ctx.lineWidth = px(2.2);
+    const step = Math.max(140, gi.len / 4);
+    for (let x = -gi.len / 2 + step / 2; x < gi.len / 2; x += step) {
+      ctx.beginPath(); ctx.moveTo(x - 34, -40); ctx.lineTo(x, -6); ctx.lineTo(x + 34, -40); ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+
 function drawFinish() {
   const rows = finishRows(), sq = 50, at = WORLD && WORLD.roadAt(P.finish[0], P.finish[1]);
   ctx.save();
@@ -1023,6 +1144,20 @@ function drawObstacles() {
       ring(r, Q.rim); ring(r * 0.88, Q.body);
       ctx.beginPath(); ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2); ctx.strokeStyle = Q.hoop; ctx.lineWidth = r * 0.13; ctx.stroke();
       ring(r * 0.22, Q.top);
+    } else if (o.t === 'tyres') {
+      // a row of tyres laid along the wall, so it reads as a tyre wall at a
+      // glance rather than as a dark barrier
+      const Q = PAL.tyres, w = o.hx * 2, hh = o.hy * 2;
+      ctx.fillStyle = Q.body; ctx.fillRect(-w / 2, -hh / 2, w, hh);
+      ctx.strokeStyle = Q.edge; ctx.lineWidth = Math.min(w, hh) * 0.1; ctx.strokeRect(-w / 2, -hh / 2, w, hh);
+      const rad = Math.min(hh, w) * 0.42, n = Math.max(1, Math.round(w / (rad * 2.05)));
+      for (let i = 0; i < n; i++) {
+        const cx = -w / 2 + w * (i + 0.5) / n;
+        ctx.beginPath(); ctx.arc(cx, 0, rad, 0, Math.PI * 2);
+        ctx.strokeStyle = Q.hoop; ctx.lineWidth = rad * 0.46; ctx.stroke();
+        if (i % 2) { ctx.beginPath(); ctx.arc(cx, 0, rad, 0, Math.PI * 2);
+          ctx.strokeStyle = Q.paint; ctx.lineWidth = rad * 0.16; ctx.stroke(); }
+      }
     } else {
       const Q = PAL.barrier, w = o.hx * 2, hh = o.hy * 2;
       ctx.fillStyle = Q.body; ctx.fillRect(-w / 2, -hh / 2, w, hh);
@@ -1149,6 +1284,12 @@ function drawLabels() {
     const [sx, sy] = toScreen(c[0], c[1]);
     ctx.fillStyle = 'rgba(79,143,203,.95)'; ctx.fillText(String(i + 1), sx, sy - 12 * DPR);
   });
+  P.gates.forEach((g, i) => {
+    const gi = gateInfo(g);
+    const [sx, sy] = toScreen(gi.mid[0], gi.mid[1]);
+    ctx.fillStyle = i === 0 ? 'rgba(242,244,248,.95)' : 'rgba(246,190,26,.95)';
+    ctx.fillText(i === 0 ? 'LINE' : 'GATE ' + (i + 1), sx, sy + 26 * DPR);
+  });
   const [ssx, ssy] = toScreen(P.start[0], P.start[1]);
   ctx.fillStyle = '#fff'; ctx.fillText('START', ssx, ssy - Math.max(16, RULES.markerR * view.z + 10) * DPR);
   const [fsx, fsy] = toScreen(P.finish[0], P.finish[1]);
@@ -1195,7 +1336,7 @@ function runCheck() {
   if (checkBusy) { checkQueued = true; return; }
   if (!worker) {
     try {
-      worker = new Worker('check-worker.js');
+      worker = new Worker('check-worker.js?v=' + BOOT);
       worker.onmessage = onCheck;
       worker.onerror = e => { checkBusy = false; $('checkStatus').textContent = 'Check failed: ' + (e.message || 'worker error'); };
     } catch (e) { $('checkStatus').textContent = 'Checking needs the editor served over http (it is on localhost and GitHub Pages).'; return; }
@@ -1340,6 +1481,22 @@ function renderTool() {
       h('button', { onclick: autoCheckpoints }, 'Auto-place along roads'),
       h('button', { class: 'danger', onclick: () => { if (P.checkpoints.length && confirm('Remove all ' + P.checkpoints.length + ' checkpoints?')) { mutate(() => P.checkpoints = []); select(null); } } }, 'Clear all')));
   }
+  if (UI.tool === 'gate') {
+    const lv = P.level;
+    box.append(
+      h('div', { class: 'cols2' },
+        field('Laps', () => lv.laps, v => lv.laps = Math.max(1, Math.round(v)), { min: 1, max: 20, step: 1 })),
+      h('div', { class: 'row' },
+        h('button', { onclick: () => autoGates(1) }, 'Lay the line at the start'),
+        h('button', { class: 'danger', onclick: () => { if (P.gates.length && confirm('Remove all ' + P.gates.length + ' gates?')) { mutate(() => P.gates = []); select(null); } } }, 'Clear all')),
+      h('p', { class: 'hintp' }, !P.gates.length
+        ? 'No start/finish line yet. Click the road to place one, or lay it at the start automatically. Laps count themselves off the course \u2014 the line is what gets drawn across the track and ends each lap.'
+        : P.gates.length === 1
+          ? 'Start/finish line \u00b7 ' + lv.laps + ' laps. Laps count themselves off the course, so this is the only gate the course needs.'
+          : P.gates.length + ' gates \u00b7 ' + lv.laps + ' laps. Only gate 1 is used, as the start/finish line \u2014 the other ' + (P.gates.length - 1) + ' do nothing. Use Earlier / Later in Selection to pick the line, and delete the rest.'));
+    if (lv.mode !== 'league')
+      box.append(h('p', { class: 'hintp danger' }, 'This level is still a time trial \u2014 placing a gate switches it to League. You can switch back in Level settings.'));
+  }
   if (UI.tool === 'coin' && P.coins.length) {
     box.append(h('p', { class: 'hintp' }, P.coins.length + ' coins · ' + P.level.coinBonus + 's bonus each.'));
   }
@@ -1352,7 +1509,9 @@ function renderSel() {
     const furn = P.obstacles.length;
     box.append(h('p', { class: 'hintp' }, 'Nothing selected.'),
       h('p', { class: 'hintp' }, P.roads.length + ' road' + (P.roads.length === 1 ? '' : 's') + (P.level.kerbs.length ? ' + traced maze' : '') +
-        ' · ' + furn + ' furniture · ' + P.coins.length + ' coins · ' + P.checkpoints.length + ' checkpoints'));
+        ' · ' + furn + ' furniture · ' + P.coins.length + ' coins · ' +
+        (P.level.mode === 'league' ? (P.gates.length === 1 ? 'start/finish line' : P.gates.length + ' gates') + ' · ' + P.level.laps + ' laps'
+                                   : P.checkpoints.length + ' checkpoints')));
     return;
   }
   const del = (label) => h('button', { class: 'danger', onclick: deleteSel }, label || 'Delete');
@@ -1463,6 +1622,37 @@ function renderSel() {
       h('div', { class: 'row' }, del()));
     return;
   }
+  if (s.t === 'gate') {
+    const g = P.gates[s.i]; if (!g) { UI.sel = null; return renderSel(); }
+    const gi = gateInfo(g);
+    const at = WORLD && WORLD.roadAt(gi.mid[0], gi.mid[1]);
+    const move = d => mutate(() => {
+      const j = clamp(s.i + d, 0, P.gates.length - 1);
+      if (j === s.i) return;
+      const [x] = P.gates.splice(s.i, 1); P.gates.splice(j, 0, x); UI.sel = { t: 'gate', i: j };
+    });
+    box.append(h('div', { class: 'toolname' }, s.i === 0 ? 'Start / finish line' : 'Gate ' + (s.i + 1)),
+      h('p', { class: 'hintp' }, s.i === 0
+        ? 'The line each lap ends on. It only counts once every other gate has been crossed, and only crossed the right way — so a lap can’t be farmed by reversing over it.'
+        : 'Has to be crossed, the way the chevrons point, before the line counts a lap.'),
+      h('div', { class: 'cols3' },
+        field('Length', () => Math.round(gi.len), v => gateSet(g, gi.mid, gi.deg, Math.max(40, v)), { min: 40, step: 10 }),
+        field('Angle °', () => gi.deg, v => gateSet(g, gi.mid, normDeg(v), gi.len), { step: 5 }),
+        h('div', null, h('label', null, 'Road here'), h('p', { class: 'hintp' }, at && at.w ? Math.round(at.w) + ' wide' : at ? 'maze' : 'no road'))),
+      h('div', { class: 'cols2' },
+        field('X', () => gi.mid[0], v => gateSet(g, [v, gi.mid[1]], gi.deg, gi.len)),
+        field('Y', () => gi.mid[1], v => gateSet(g, [gi.mid[0], v], gi.deg, gi.len))),
+      h('div', { class: 'row' },
+        h('button', { title: 'Swap which way through the gate counts', onclick: () => mutate(() => flipGate(g)) }, 'Flip direction'),
+        at && at.w ? h('button', { title: 'Lay it square across the road, the way you drive', onclick: () => mutate(() => {
+          P.gates[s.i] = gateFromRoad(gi.mid[0], gi.mid[1]);
+        }) }, 'Snap to road') : null),
+      h('div', { class: 'row' },
+        h('button', { onclick: () => move(-1), disabled: s.i === 0 }, 'Earlier'),
+        h('button', { onclick: () => move(1), disabled: s.i === P.gates.length - 1 }, 'Later'),
+        del()));
+    return;
+  }
   if (s.t === 'start') {
     const st = h('select', { onchange: () => mutate(() => P.level.startStyle = st.value) },
       h('option', { value: 'dot', selected: P.level.startStyle !== 'cap' }, 'Small green dot (ACO Logo)'),
@@ -1498,7 +1688,10 @@ function renderCheck() {
     const m = CHECK.medals, lv = P.level;
     const same = m && m.gold === lv.gold && m.silver === lv.silver && m.bronze === lv.bronze;
     box.append(h('div', { class: 'medalSuggest' },
-      h('div', null, CHECK.stats.lineClean ? 'Clean racing line ' : 'Shortest survivable line ', h('b', null, CHECK.stats.lineLen.toLocaleString()), ' units.'),
+      h('div', null, CHECK.stats.lapLen
+        ? [CHECK.stats.lineClean ? 'Clean lap ' : 'Shortest lap ', h('b', null, CHECK.stats.lapLen.toLocaleString()),
+           ' units × ' + P.level.laps + ' = ', h('b', null, CHECK.stats.lineLen.toLocaleString()), ' units.']
+        : [CHECK.stats.lineClean ? 'Clean racing line ' : 'Shortest survivable line ', h('b', null, CHECK.stats.lineLen.toLocaleString()), ' units.']),
       m ? h('div', null, 'Suggested medals ', h('b', null, m.gold + ' / ' + m.silver + ' / ' + m.bronze + ' s'),
         ' (yours ' + lv.gold + ' / ' + lv.silver + ' / ' + lv.bronze + ')') : null,
       m && !same ? h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { onclick: () => { mutate(() => { lv.gold = m.gold; lv.silver = m.silver; lv.bronze = m.bronze; }); renderLevel(); } }, 'Use suggested times')) : null,
@@ -1515,7 +1708,9 @@ function renderCheck() {
     box.append(h('label', null, 'Coins — click one to go to it'), tbl);
   }
   box.append(h('p', { class: 'hintp', style: 'margin-top:8px' },
-    'Zones: green = clean and reachable, amber = Clappy touches something (penalty), blue = clean but cut off from the start, blank = out.'));
+    P.level.mode === 'league'
+      ? 'Zones: green = clean road, amber = Clappy touches something, blue = clean but cut off, blank = off the road. In League none of that is fatal — blank is grass, and grass costs you three quarters of your speed.'
+      : 'Zones: green = clean and reachable, amber = Clappy touches something (penalty), blue = clean but cut off from the start, blank = out.'));
 }
 
 function renderLevel() {
@@ -1540,6 +1735,20 @@ function renderLevel() {
       field('Edge tolerance', () => lv.edgePad, v => lv.edgePad = v, { min: 0, max: 200, step: 5 })),
     h('p', { class: 'hintp' }, 'Edge tolerance is how far past an edge Clappy\'s centre can go before he\'s out. Both existing levels use 50.')
   );
+  const mode = h('select', { onchange: () => mutate(() => { lv.mode = mode.value; }) },
+    h('option', { value: 'trial', selected: lv.mode !== 'league' }, 'Time trial \u2014 one run, start to finish'),
+    h('option', { value: 'league', selected: lv.mode === 'league' }, 'League \u2014 laps of a loop, nothing fatal'));
+  box.append(h('label', null, 'Kind of level'), mode);
+  if (lv.mode === 'league') {
+    box.append(h('div', { class: 'cols2' },
+      field('Laps', () => lv.laps, v => lv.laps = Math.max(1, Math.round(v)), { min: 1, max: 20, step: 1 }),
+      h('div', null, h('label', null, 'Gates'), h('p', { class: 'hintp' }, String(P.gates.length)))));
+    box.append(h('p', { class: 'hintp' }, 'In League nothing kills you and there is no penalty clock: the grass drops you to a quarter speed, a cone to 40%, and a barrel or barrier stops you dead for half a second. Checkpoint circles are ignored \u2014 League uses gates.'));
+    if (P.gates.length < 2)
+      box.append(h('p', { class: 'hintp danger' }, 'Needs at least two gates \u2014 the start/finish line plus one on the lap \u2014 or the game falls back to playing it as a time trial.'));
+  } else if (P.gates.length) {
+    box.append(h('p', { class: 'hintp' }, 'This level has ' + P.gates.length + ' gates saved but is set to time trial, so they are ignored.'));
+  }
   const badges = h('div', { class: 'row' });
   for (const [k, name] of [['rexy', 'Rexy'], ['aco', 'ACO'], ['tinytape', 'Tiny Tape']]) {
     const cb = h('input', { type: 'checkbox', checked: lv.badges.includes(k) });
@@ -1548,6 +1757,96 @@ function renderLevel() {
   }
   box.append(h('label', null, 'Logos on the start screen'), badges);
   if (lv.kerbs.length) box.append(h('p', { class: 'hintp' }, 'This level\'s maze came from traced artwork (' + lv.kerbs[0].length + ' kerb points). Its walls can\'t be reshaped here, but you can add roads, furniture, coins and checkpoints.'));
+}
+
+// Build a course and put it in the project, replacing any roads and gates that
+// are already there. Furniture and coins are left alone. The shape itself comes
+// from generate.js, which is also runnable under Node, so the same parameters
+// always give the same loop whether it is built here or in a script.
+const GEN = Object.assign({}, RacerGen.DEFAULTS);
+let GENREP = null;      // what the last build actually managed
+function generateCourse() {
+  const o = Object.assign({}, GEN, { width: UI.roadW, edgePad: P.level.edgePad });
+  const G = RacerGen.generate(o);
+  mutate(() => {
+    P.roads = [clone(G.road)];
+    P.gates = clone(G.gates);
+    P.checkpoints = [];
+    P.start = G.start.slice();
+    P.finish = G.start.slice();
+    P.finishYaw = G.finishYaw;
+    P.level.mode = 'league';
+    P.level.laps = G.laps;
+    P.level.startStyle = 'dot';
+  });
+  GENREP = G.report;
+  select(null); fitView(); renderAll();
+  toast('Course built: ' + G.report.lap.toLocaleString() + ' units a lap, ' + G.report.gates + ' gates, '
+      + 'tightest turn ' + G.report.minR + '. Run the Level check, then drag anything you don\u2019t like.');
+}
+
+function renderGen() {
+  const box = $('genBody'); if (!box) return;
+  box.innerHTML = '';
+  const num = (label, key, opt) => field(label, () => GEN[key], v => GEN[key] = v, Object.assign({ after: renderGenNote }, opt));
+  box.append(
+    h('p', { class: 'hintp' }, 'Builds a closed League loop you can then edit \u2014 it replaces the roads, gates, start and finish, and leaves furniture and coins where they are.'),
+    h('div', { class: 'cols2' },
+      num('Lap length', 'length', { min: 3000, max: 90000, step: 500 }),
+      num('Road width', 'width', { min: 100, max: 1000, step: 10 })),
+    h('div', { class: 'cols3' },
+      num('Curves', 'curves', { min: 1, max: 12, step: 1 }),
+      num('Angles 0\u2013100', 'angles', { min: 0, max: 100, step: 5 }),
+      num('Hairpins', 'hairpins', { min: 0, max: 4, step: 1 })),
+    h('div', { class: 'cols3' },
+      num('Crossovers', 'crossovers', { min: 0, max: 3, step: 1 }),
+      num('Gates', 'gates', { min: 1, max: 12, step: 1 }),
+      num('Laps', 'laps', { min: 1, max: 20, step: 1 })),
+    h('p', { class: 'hintp' }, '"Angles" is how hard the loop wanders \u2014 0 is a circle, 100 is all corners. "Crossovers" is how many times the course crosses over itself: 1 makes a figure of 8, two loops side by side with a bridge where they meet, and each one after that adds another loop to the chain. More loops want a longer lap to keep them apart. Gates counts the start/finish line, so 3 means the line plus two more round the lap.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'primary', onclick: () => { GEN.seed = (GEN.seed | 0) + 1; renderGen(); generateCourse(); } }, 'Build a new course'),
+      h('button', { onclick: generateCourse, title: 'Same seed, same course \u2014 rebuild it after changing a number' }, 'Rebuild this one'),
+      h('div', { class: 'pill' }, 'seed ' + GEN.seed)),
+    h('div', { id: 'genNote' }));
+  renderGenNote();
+}
+function renderGenNote() {
+  const n = $('genNote'); if (!n) return;
+  n.innerHTML = '';
+  if (GEN.width !== UI.roadW) UI.roadW = clamp(GEN.width, 100, 1000);
+  if (!GENREP) return;
+  const rep = h('div', { class: 'report' });
+  rep.append(h('p', null, GENREP.lap.toLocaleString() + ' units a lap \u00b7 ' + GENREP.gates + ' gates \u00b7 tightest turn '
+    + GENREP.minR + ' on a ' + GENREP.roadW + '-wide road'));
+  if (GENREP.relax > 0)
+    rep.append(h('p', null, 'The shape was eased off to keep the corners drivable \u2014 for sharper angles, widen the road or lengthen the lap.'));
+  if (GENREP.tight)
+    rep.append(h('p', { class: 'danger' }, 'Some turns are still tighter than this road can take \u2014 the inside of those bends will fold over. Lengthen the lap, widen the road, or drop the angles.'));
+  // Crossovers: how the lobes came out. A crossover is a chain of loops joined
+  // at a crossing, so one crossover is a figure of 8 and the thing worth knowing
+  // is whether the loops are really separate or crowding each other.
+  if (GENREP.wantX) {
+    const lobes = GENREP.crossings + 1;
+    if (GENREP.crossings !== GENREP.wantX)
+      rep.append(h('p', { class: 'danger' }, 'Asked for ' + GENREP.wantX + ' crossover' + (GENREP.wantX === 1 ? '' : 's')
+        + ' but got ' + GENREP.crossings + '. There isn\u2019t room for that many loops on a lap this short.'));
+    else
+      rep.append(h('p', null, lobes + ' loops joined by ' + GENREP.crossings + ' crossing'
+        + (GENREP.crossings === 1 ? '' : 's') + (lobes === 2 ? ' \u2014 a figure of 8' : '')
+        + ' \u00b7 ' + GENREP.lobeGap + ' between one loop and the next'));
+    if (GENREP.lobeGap != null && GENREP.lobeGap < GENREP.roadW * 1.5)
+      rep.append(h('p', { class: 'danger' }, 'The loops are only ' + GENREP.lobeGap + ' apart on a '
+        + GENREP.roadW + '-wide road, so they run almost into each other. Lengthen the lap or narrow the road.'));
+    if (GENREP.bridgeSin < 0.4)
+      rep.append(h('p', { class: 'danger' }, 'The roads meet at a shallow angle at the crossing, so the bridge over it will be long and the car will be out of sight for a while. A rounder loop crosses more squarely.'));
+    if (GENREP.hairpins < Math.round(GEN.hairpins))
+      rep.append(h('p', null, 'Each loop already ends in a hairpin, so ' + (Math.round(GEN.hairpins) - GENREP.hairpins)
+        + ' of the hairpins asked for were left out \u2014 cut in on top of the loops they make corners no road can get round.'));
+    if (GENREP.needLength)
+      rep.append(h('p', { class: 'danger' }, 'This many loops want a lap of about '
+        + GENREP.needLength.toLocaleString() + ' on a ' + GENREP.roadW + '-wide road. Shorter than that and they have to be flattened to stay apart.'));
+  }
+  n.append(rep);
 }
 
 function renderUnderlay() {
@@ -1677,7 +1976,7 @@ async function lookFromFile(file) {
   } catch (e) { toast('Couldn\'t load that image: ' + (e.message || e), true); }
 }
 function updateDocName() { $('docName').textContent = P.level.title + '  ·  ' + P.level.id; }
-function renderAll() { renderTool(); renderSel(); renderCheck(); renderLevel(); renderLook(); renderUnderlay(); updateDocName(); updateCheckStatus();
+function renderAll() { renderTool(); renderSel(); renderCheck(); renderLevel(); renderGen(); renderLook(); renderUnderlay(); updateDocName(); updateCheckStatus();
   $('bUndo').disabled = !HIST.undo.length; $('bRedo').disabled = !HIST.redo.length; }
 
 // ---------- thumbnails (the arcade card image) ----------
@@ -1798,7 +2097,7 @@ function toast(msg, err) {
 
 // ---------- wiring ----------
 $('bNew').onclick = () => { if (!confirmReplace()) return; loadDoc(Object.assign({ format: 'rexy-racer-level' }, compileBlank())); setTool('curve'); };
-function compileBlank() { const b = blankProject(); return Object.assign({}, b.level, { roads: [], obstacles: [], coins: [], checkpoints: [], start: b.start, finish: b.finish, finishYaw: 0 }); }
+function compileBlank() { const b = blankProject(); return Object.assign({}, b.level, { roads: [], obstacles: [], coins: [], checkpoints: [], gates: [], start: b.start, finish: b.finish, finishYaw: 0 }); }
 $('bImport').onclick = () => $('fImport').click();
 $('fImport').onchange = async () => {
   const f = $('fImport').files[0]; $('fImport').value = '';

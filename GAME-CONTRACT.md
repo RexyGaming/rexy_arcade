@@ -113,6 +113,26 @@ to confirm a run really was played on wheels.
 Surface those as readable messages rather than raw errors; the shell's
 `humanError()` shows the pattern.
 
+### Hidden bonuses (optional)
+
+A game with secrets to discover (Pea Shooter) lists them in its games.json entry as
+`"bonuses": ["stool", "electric", …]` (ids: lower-case letters, numbers, `-` and `_`). Then:
+
+```js
+import * as Bonus from '../../lib/rexy-bonuses.js';
+Bonus.use(await Rexy.init());                        // the same client as the board
+const r = await Rexy.submitScore(GAME_ID, control, score, { playerName });
+const b = await Bonus.recordBonuses(r.id, idsFoundInThisRun);
+// b.found = new to this player, b.first = nobody had found it before
+```
+
+The arcade then shows ★ (bonuses found) and 🥇 (found first) on that game's board, and
+"🔍 17 / 22 bonuses found · 5 still undiscovered" on its card. Needs
+`leaderboard/migration-bonuses.sql`; before that's applied the calls return `null` and the
+card just says "22 bonuses to discover".
+
+A `score` of `{ "type": "money" }` shows the number as whole pounds (`£1,234`).
+
 ---
 
 ## 3 · Games that also run standalone

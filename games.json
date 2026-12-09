@@ -9,6 +9,7 @@
       "rexy_wheels",
       "mouse"
     ],
+    "category": "Sprints",
     "score": {
       "type": "time",
       "base": 600000,
@@ -27,6 +28,7 @@
       "rexy_wheels",
       "mouse"
     ],
+    "category": "Sprints",
     "score": {
       "type": "time",
       "base": 600000,
@@ -45,6 +47,7 @@
       "rexy_wheels",
       "mouse"
     ],
+    "category": "Marathons",
     "score": {
       "type": "time",
       "base": 600000,
@@ -64,6 +67,7 @@
       "rexy_wheels",
       "mouse"
     ],
+    "category": "Marathons",
     "score": {
       "type": "time",
       "base": 600000,
@@ -83,6 +87,7 @@
       "rexy_wheels",
       "mouse"
     ],
+    "category": "Marathons",
     "score": {
       "type": "time",
       "base": 600000,
@@ -101,6 +106,7 @@
       "rexy_wheels",
       "mouse"
     ],
+    "category": "Marathons",
     "score": {
       "type": "time",
       "base": 600000,
@@ -108,5 +114,137 @@
       "note": "Submitted as base minus total milliseconds, so faster is a higher score."
     },
     "status": "live"
+  },
+  {
+    "id": "pea-shooter-kitchen",
+    "title": "Pea Shooter — Monday Morning",
+    "description": "Knock everything off the kitchen worktops before the clock runs out. Mind the microwave.",
+    "thumb": "art/pea-shooter-kitchen.webp",
+    "url": "games/pea-shooter/index.html",
+    "inputs": [
+      "mouse",
+      "gamepad",
+      "touchscreen",
+      "keyboard",
+      "rexy_wheels"
+    ],
+    "category": "Home",
+    "score": {
+      "type": "money",
+      "note": "The damage bill in whole pounds."
+    },
+    "status": "test",
+    "bonuses": [
+      "cupboard",
+      "freezer",
+      "window",
+      "feeder",
+      "bulb",
+      "swing",
+      "toaster",
+      "microwave"
+    ]
+  },
+  {
+    "id": "pea-shooter-ruby",
+    "title": "Pea Shooter — Ruby's Room",
+    "description": "A six-year-old's bedroom: dolls on every wall, a doll's house to shoot open and a space hopper with a mind of its own.",
+    "thumb": "art/pea-shooter-ruby.webp",
+    "url": "games/pea-shooter/index.html?level=ruby",
+    "inputs": [
+      "mouse",
+      "gamepad",
+      "touchscreen",
+      "keyboard",
+      "rexy_wheels"
+    ],
+    "category": "Home",
+    "score": {
+      "type": "money",
+      "note": "The damage bill in whole pounds."
+    },
+    "status": "test",
+    "bonuses": [
+      "dollhouse",
+      "dolls",
+      "curtains",
+      "bulb",
+      "swing",
+      "bunting",
+      "mirror",
+      "panes",
+      "poster",
+      "slime",
+      "drawers",
+      "picnic",
+      "chairs",
+      "shelf",
+      "snowman",
+      "dress",
+      "ceiling",
+      "castle",
+      "stool",
+      "electric",
+      "posterfire"
+    ]
+  },
+  {
+    "id": "pea-shooter-bedroom",
+    "title": "Pea Shooter — Kevin's Bedroom",
+    "description": "A neon-lit gamer den. Clear the shelves, the desk and the bed, if you can see them in the dark.",
+    "thumb": "art/pea-shooter-bedroom.webp",
+    "url": "games/pea-shooter/index.html?level=bedroom",
+    "inputs": [
+      "mouse",
+      "gamepad",
+      "touchscreen",
+      "keyboard",
+      "rexy_wheels"
+    ],
+    "category": "Home",
+    "score": {
+      "type": "money",
+      "note": "The damage bill in whole pounds."
+    },
+    "status": "test",
+    "bonuses": [
+      "tv",
+      "fishbowl",
+      "computer",
+      "bulb",
+      "swing",
+      "blinds",
+      "posters",
+      "guitar",
+      "riff",
+      "neon",
+      "slushie",
+      "fan",
+      "drawer",
+      "soaked"
+    ]
+  },
+  {
+    "id": "level-one-the-butterfly-effect",
+    "title": "Rexy Racer — Level One -  The Butterfly Effect",
+    "description": "Three laps of a figure of eight, over the bridge one way and under it the other.",
+    "thumb": "art/level-one-the-butterfly-effect.png",
+    "url": "games/racer/index.html?level=level-one-the-butterfly-effect",
+    "inputs": [
+      "rexy_wheels",
+      "mouse"
+    ],
+    "group": "racer-league",
+    "board": {
+      "control": "wheels",
+      "note": "The League board opens on the hand-wheels filter: a League time is a hand-wheel time. Every control is still there in the dropdown."
+    },
+    "score": {
+      "type": "time",
+      "base": 600000,
+      "decimals": 2,
+      "note": "Submitted as base minus total milliseconds, so faster is a higher score."
+    },
+    "status": "test"
   }
 ]

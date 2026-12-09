@@ -9,6 +9,7 @@
 // place a game is declared; nothing here hard-codes a game.
 // ============================================================
 import * as Rexy from "./lib/rexy-leaderboard.js";
+import * as Bonus from "./lib/rexy-bonuses.js";   // hidden-bonus finds (Pea Shooter)
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -26,6 +27,19 @@ const el = {
 let currentUser = null, currentProfile = null;
 let GAMES = [], activeGame = null;
 let filterControl = "all", filterPeriod = "all";
+
+// Which control filter a board opens on. A game says so in games.json with
+// board.control -- Rexy Racer League sets "wheels", because a League time is a
+// hand-wheel time and that is the board people come to look at. Anything that
+// does not say opens on "all".
+const defaultFilter = (g) => (g && g.board && g.board.control) || "all";
+
+// How to name a board in a sentence. "all" is just the board; the hand-wheels
+// group reads as itself; a single control keeps its proper capitals.
+const boardPhrase = (f) =>
+  f === "all"    ? "on the board" :
+  f === "wheels" ? "on the hand-wheels board" :
+                   `on the ${Rexy.controlLabel(f)} board`;
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) =>
@@ -60,6 +74,7 @@ function humanError(e) {
 // Time trials submit `base - milliseconds`, so faster sorts higher.
 function formatScore(game, raw) {
   const f = game?.score || { type: "points" };
+  if (f.type === "money") return "£" + Number(raw).toLocaleString("en-GB");
   if (f.type === "time") {
     const ms = Math.max(0, (f.base ?? 600000) - raw);
     return (ms / 1000).toFixed(f.decimals ?? 2) + "s";
@@ -149,8 +164,22 @@ el.dname.addEventListener("keydown", (e) => {
 });
 
 // ---------- grid ----------
+// ---------- test mode ----------
+// A games.json entry with "status": "test" (an unreleased game) only shows, and only opens, in test mode:
+// visit the page once with ?test to turn it on in this browser (it sticks), and ?test=0 to turn it off.
+const TEST = (() => {
+  const q = new URLSearchParams(location.search).get("test");
+  try {
+    if (q === "0") localStorage.removeItem("rexyArcade.test");
+    else if (q !== null) localStorage.setItem("rexyArcade.test", "1");
+    return localStorage.getItem("rexyArcade.test") === "1";
+  } catch (e) { return q !== null && q !== "0"; }
+})();
+const playable = (g) => g.status === "live" || (TEST && g.status === "test");
+const listed = (g) => g.status !== "test" || TEST;
+
 function cardHTML(g) {
-  const live = g.status === "live";
+  const live = playable(g);
   const thumb = g.thumb ? ` style="background-image:url('${esc(g.thumb)}')"` : "";
   const inputs = (g.inputs || []).map((k) => Rexy.controlLabel(k)).join(" · ");
   return `<article class="gcard" data-id="${esc(g.id)}" ${live ? "" : 'data-soon="1"'}>
@@ -158,39 +187,94 @@ function cardHTML(g) {
     <div class="body">
       <h2>${esc(g.title)}</h2>
       <div class="desc">${esc(g.description || "")}</div>
+      ${g.bonuses && g.bonuses.length ? `<div class="bonusline" data-bonus="${esc(g.id)}">🔍 ${g.bonuses.length} bonuses to discover</div>` : ""}
       <div class="foot">
         <span class="faint" style="font-size:.62rem">${esc(inputs)}</span>
-        <span class="badge ${live ? "live" : "soon"}">${live ? "Play" : "Coming soon"}</span>
+        <span class="badge ${live ? "live" : "soon"}">${live ? (g.status === "test" ? "Play (test)" : "Play") : "Coming soon"}</span>
       </div>
+      ${live ? `<div class="cardstats" data-stats="${esc(g.id)}"></div>` : ""}
     </div>
   </article>`;
 }
 // Cards are grouped by the game they belong to, so a game's own logo stands
-// above its levels. A Rexy Racer level is any entry that runs the shared racer
-// engine, so new levels join the group on their own with no games.json change.
+// above its levels, and each group folds away so you are not scrolling past
+// every level of every game to reach the one you want.
+//
+// A games.json entry says which group it is in with "group". Where it doesn't,
+// the url is read instead, so a new Rexy Racer level joins the racer group on
+// its own with nothing to remember - but League courses run the same engine
+// from the same folder, so those do have to say so.
 const GROUPS = [
+  { id: "pea-shooter", name: "Pea Shooter", logo: "games/pea-shooter/pea-shooter-logo.webp",
+    test: (g) => (g.url || "").includes("games/pea-shooter/") },
   { id: "racer", name: "Rexy Racer", logo: "art/rexy-racer-logo.webp",
     test: (g) => /(^|\/)games\/racer\//.test(g.url || "") },
+  { id: "racer-league", name: "Rexy Racer League", logo: "art/rexy-racer-league-logo.webp",
+    test: () => false },     // never guessed: a League course says so in games.json
 ];
-const groupOf = (g) => GROUPS.find((gr) => gr.test(g)) || null;
+const groupOf = (g) => GROUPS.find((gr) => gr.id === g.group)
+                    || GROUPS.find((gr) => gr.test(g)) || null;
+
+// Which panels the player has folded away, remembered between visits. Everything
+// starts open, so nothing is hidden from someone arriving for the first time.
+const SHUT_KEY = "rexyArcade.shut";
+const shut = (() => {
+  try { return new Set(JSON.parse(localStorage.getItem(SHUT_KEY) || "[]")); }
+  catch (e) { return new Set(); }
+})();
+function setShut(key, isShut) {
+  if (isShut) shut.add(key); else shut.delete(key);
+  try { localStorage.setItem(SHUT_KEY, JSON.stringify([...shut])); } catch (e) {}
+}
 
 function renderGrid() {
   if (!GAMES.length) {
     el.grid.innerHTML = `<div class="grid"><div class="placeholder muted">No games in games.json yet.</div></div>`;
     return;
   }
-  // keep games.json's order, and each group's place is where its first level sits
+  // games.json's order is kept throughout: a group sits where its first level
+  // sits, and a category where its first level sits inside that group
   const buckets = [];
-  for (const g of GAMES) {
+  for (const g of GAMES.filter(listed)) {
     const gr = groupOf(g);
     let b = buckets.find((x) => x.group === gr);
-    if (!b) buckets.push((b = { group: gr, games: [] }));
-    b.games.push(g);
+    if (!b) buckets.push((b = { group: gr, cats: [] }));
+    const name = g.category || "";
+    let c = b.cats.find((x) => x.name === name);
+    if (!c) b.cats.push((c = { name, games: [] }));
+    c.games.push(g);
   }
-  el.grid.innerHTML = buckets.map((b) => `<section class="gamegroup">
-      ${b.group ? `<img class="grouplogo" src="${esc(b.group.logo)}" alt="${esc(b.group.name)}">` : ""}
-      <div class="grid">${b.games.map(cardHTML).join("")}</div>
-    </section>`).join("");
+
+  const catHTML = (b, c) => {
+    // A group with everything in one unnamed category has no heading to show,
+    // and nothing to fold: the group's own panel already does that job.
+    if (!c.name) return `<div class="grid">${c.games.map(cardHTML).join("")}</div>`;
+    const key = "c:" + (b.group ? b.group.id : "-") + "/" + c.name;
+    return `<details class="catfold" data-fold="${esc(key)}"${shut.has(key) ? "" : " open"}>
+      <summary class="cathead"><span class="catname">${esc(c.name)}</span>
+        <span class="catcount">${c.games.length}</span></summary>
+      <div class="grid">${c.games.map(cardHTML).join("")}</div>
+    </details>`;
+  };
+
+  el.grid.innerHTML = (TEST ? `<div class="testnote">🧪 Test mode: unreleased games are showing in this browser. <a href="?test=0">Turn it off</a></div>` : "")
+    + buckets.map((b) => {
+      const inner = b.cats.map((c) => catHTML(b, c)).join("");
+      if (!b.group) return `<section class="gamegroup">${inner}</section>`;
+      const key = "g:" + b.group.id;
+      const n = b.cats.reduce((t, c) => t + c.games.length, 0);
+      return `<details class="gamegroup" data-fold="${esc(key)}"${shut.has(key) ? "" : " open"}>
+        <summary class="grouphead">
+          <img class="grouplogo" src="${esc(b.group.logo)}" alt="${esc(b.group.name)}">
+          <span class="groupcount">${n} level${n === 1 ? "" : "s"}</span>
+        </summary>
+        ${inner}
+      </details>`;
+    }).join("");
+
+  el.grid.querySelectorAll("details[data-fold]").forEach((d) => {
+    d.addEventListener("toggle", () => setShut(d.dataset.fold, !d.open));
+  });
   el.grid.querySelectorAll(".gcard").forEach((c) => {
     c.onclick = () => {
       if (c.dataset.soon) return;
@@ -198,6 +282,48 @@ function renderGrid() {
     };
   });
   hydrateThumbs();
+  hydrateBonuses();
+  hydrateCardStats();
+}
+
+// ---------- under each card: the board's leader, and your own best ----------
+// Read from the same board the game opens on (games.json board.control), so the numbers match it.
+let statsTick = 0;
+async function hydrateCardStats() {
+  const tick = ++statsTick, meId = currentUser?.id || null;
+  const games = GAMES.filter((g) => listed(g) && playable(g));
+  await Promise.all(games.map(async (g) => {
+    let rows;
+    try { rows = await Rexy.getLeaderboard(g.id, defaultFilter(g), "all", 200); } catch (e) { return; }   // backend not up yet
+    if (tick !== statsTick) return;
+    const box = el.grid.querySelector('.cardstats[data-stats="' + (window.CSS && CSS.escape ? CSS.escape(g.id) : g.id) + '"]');
+    if (!box) return;
+    const top = rows[0], mine = meId ? rows.find((r) => r.user_id === meId) : null;
+    box.innerHTML = (top
+        ? `<div>🏆 <b>${esc(top.display_name)}</b> · ${esc(formatScore(g, top.score))}</div>`
+        : `<div class="faint">🏆 No scores yet: be the first</div>`)
+      + (meId ? (mine
+        ? `<div>⭐ Your best: <b>${esc(formatScore(g, mine.score))}</b> · #${mine.rank}</div>`
+        : `<div class="faint">⭐ Your best: not on the board yet</div>`) : "");
+  }));
+}
+
+// ---------- "17 / 22 bonuses found" on games with hidden bonuses ----------
+// games.json "bonuses" is the level's list (Pea Shooter/tools/arcade-cards.mjs keeps it
+// up to date); the database says which of them anyone on the board has found.
+async function hydrateBonuses() {
+  const games = GAMES.filter((g) => g.bonuses && g.bonuses.length);
+  if (!games.length) return;
+  let found = null;
+  try { found = await Bonus.getFoundBonuses(games.map((g) => g.id)); } catch (e) {}
+  if (!found) return;                      // backend not ready: keep "N bonuses to discover"
+  for (const g of games) {
+    const line = el.grid.querySelector('.bonusline[data-bonus="' + (window.CSS && CSS.escape ? CSS.escape(g.id) : g.id) + '"]');
+    if (!line) continue;
+    const set = found[g.id] || new Set(), n = g.bonuses.filter((b) => set.has(b)).length, left = g.bonuses.length - n;
+    line.innerHTML = `🔍 <b>${n}</b> / ${g.bonuses.length} bonuses found`
+      + (left ? ` · <span class="undisc">${left} still undiscovered</span>` : " · all found!");
+  }
 }
 
 // ---------- automatic card thumbnails ----------
@@ -234,9 +360,10 @@ async function hydrateThumbs() {
 
 // ---------- leaderboard panel ----------
 function renderControlFilter() {
-  el.fControl.innerHTML =
-    `<option value="all">All controls</option>` +
-    Rexy.CONTROLS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("");
+  // CONTROL_FILTERS is "all", the hand-wheels group, then every control, so
+  // the whole list comes from the SDK and a new control appears here on its own.
+  el.fControl.innerHTML = Rexy.CONTROL_FILTERS
+    .map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("");
   el.fControl.value = filterControl;
 }
 el.fControl.onchange = () => { filterControl = el.fControl.value; loadBoard(); };
@@ -248,32 +375,109 @@ el.fPeriod.querySelectorAll("button").forEach((b) => {
   };
 });
 
+function boardHead(bonuses) {
+  const head = el.boardBody.closest("table").tHead;
+  head.innerHTML = `<tr><th>#</th><th>Name</th><th style="text-align:right">Score</th>`
+    + (bonuses ? `<th class="bcol" title="Bonuses found">★</th><th class="bcol" title="Found first, before anyone else">🥇</th>` : "")
+    + `<th></th></tr>`;
+}
 async function loadBoard() {
   if (!activeGame) return;
+  closeChallenge();
   boardSay("Loading…");
   try {
-    const rows = await Rexy.getLeaderboard(activeGame.id, filterControl, filterPeriod, 50);
+    const g = activeGame, hasB = !!(g.bonuses && g.bonuses.length);
+    const [rows, bonus] = await Promise.all([
+      Rexy.getLeaderboard(g.id, filterControl, filterPeriod, 50),
+      hasB ? Bonus.getBonusBoard(g.id, g.bonuses).catch(() => null) : null,
+    ]);
+    if (g !== activeGame) return;          // switched games while loading
+    // games with hidden bonuses get two more columns: bonuses found, and found first by anyone
+    const showB = hasB && !!bonus, cols = showB ? 6 : 4;
+    boardHead(showB);
     const meId = currentUser?.id || null;
+    const bCells = (r) => {
+      if (!showB) return "";
+      const b = bonus.get(Bonus.playerKey(r.user_id, r.display_name)) || { found: 0, firsts: 0 };
+      return `<td class="num bcol" title="Bonuses found">${b.found}</td><td class="num bcol" title="Found first, before anyone else">${b.firsts || ""}</td>`;
+    };
     if (!rows.length) {
-      el.boardBody.innerHTML = `<tr class="emptyRow"><td colspan="4">No scores yet — set the first one.</td></tr>`;
+      el.boardBody.innerHTML = `<tr class="emptyRow"><td colspan="${cols}">No scores yet — set the first one.</td></tr>`;
     } else {
-      el.boardBody.innerHTML = rows.map((r) => `
-        <tr class="${r.user_id === meId ? "me" : ""}">
+      boardRows = rows;
+      el.boardBody.innerHTML = rows.map((r, i) => `
+        <tr class="${r.user_id === meId ? "me " : ""}${canChallenge(g) ? "pickable" : ""}" data-i="${i}">
           <td class="rank">${r.rank}</td>
           <td>${esc(r.display_name)}</td>
-          <td class="num" style="text-align:right">${esc(formatScore(activeGame, r.score))}</td>
+          <td class="num" style="text-align:right">${esc(formatScore(activeGame, r.score))}</td>${bCells(r)}
           <td><span class="tag">${esc(Rexy.controlLabel(r.control))}</span></td>
         </tr>`).join("");
     }
-    const mine = meId ? rows.find((r) => r.user_id === meId) : null;
-    boardSay(mine ? `Your best here: #${mine.rank} · ${formatScore(activeGame, mine.score)}`
-                  : (currentUser ? "No score from you on this filter yet."
-                                 : "Sign in to appear on the board."));
+    // One row per player per control, so a player can hold several rows on a
+    // filter that spans more than one control. Point at their best of them,
+    // and name the control, because that is what the row is for.
+    const ours = meId ? rows.filter((r) => r.user_id === meId) : [];
+    const mine = ours[0] || null;          // rows arrive best-first
+    const spans = filterControl === "all" || filterControl === "wheels";
+    boardSay(
+      mine
+        ? `Your best here: #${mine.rank} · ${formatScore(activeGame, mine.score)}`
+          + (spans ? ` on ${Rexy.controlLabel(mine.control)}` : "")
+          + (ours.length > 1 ? ` · ${ours.length} of your controls on this board` : "")
+        : (currentUser ? "No score from you on this filter yet."
+                       : "Sign in to appear on the board."));
   } catch (e) {
-    el.boardBody.innerHTML = `<tr class="emptyRow"><td colspan="4">Board unavailable.</td></tr>`;
+    el.boardBody.innerHTML = `<tr class="emptyRow"><td colspan="6">Board unavailable.</td></tr>`;
     boardSay(humanError(e), true);
   }
 }
+
+// ---------- challenge: race the lap behind a time ----------
+// A Rexy Racer League run posts its own recording with its score, so a time on
+// the board is a lap and not just a number. Click the row and the lap is
+// offered; press Challenge and it is handed to the game running next door,
+// which puts it up as the thing you are racing. The shell only fetches and
+// forwards -- what a challenge means is the game's business.
+let boardRows = [];
+const canChallenge = (g) => !!g && /(^|\/)games\/racer\//.test(g.url || "");
+
+function closeChallenge() {
+  el.boardBody.querySelectorAll("tr.chalrow").forEach((r) => r.remove());
+  el.boardBody.querySelectorAll("tr.picked").forEach((r) => r.classList.remove("picked"));
+}
+async function pickRow(tr) {
+  const row = boardRows[+tr.dataset.i], game = activeGame;
+  const was = tr.classList.contains("picked");
+  closeChallenge();
+  if (was || !row) return;                     // a second click puts it away again
+  tr.classList.add("picked");
+  const cols = tr.children.length;
+  const det = document.createElement("tr");
+  det.className = "chalrow";
+  det.innerHTML = `<td colspan="${cols}">Looking for the lap…</td>`;
+  tr.after(det);
+  let got = null;
+  try { got = await Rexy.getRunGhost(game.id, row); }
+  catch (e) { if (det.isConnected) det.firstChild.textContent = humanError(e); return; }
+  if (!det.isConnected || game !== activeGame) return;
+  if (!got) {
+    det.firstChild.textContent = "No lap was kept with this time — there is nothing to race.";
+    return;
+  }
+  det.innerHTML = `<td colspan="${cols}"><div class="chalcell">`
+    + `<button class="seg chalgo">Challenge ${esc(row.display_name)}</button>`
+    + `<span class="faint">their ${esc(formatScore(game, row.score))} lap, as they drove it</span></div></td>`;
+  det.querySelector("button").onclick = () => {
+    postToGame({ type: "rexy:challenge", id: game.id, ghost: got.ghost, name: row.display_name });
+    boardSay(`Challenging ${row.display_name} — start a race and you are on their lap.`);
+    closeChallenge();
+  };
+}
+el.boardBody.addEventListener("click", (e) => {
+  if (e.target.closest("button")) return;
+  const tr = e.target.closest("tr[data-i]");
+  if (tr && canChallenge(activeGame)) pickRow(tr);
+});
 
 // ---------- routing / game view ----------
 function postToGame(msg) {
@@ -285,6 +489,7 @@ function openGame(g) {
   el.gCredit.textContent = g.credit || "";
   el.viewHome.classList.add("hidden");
   el.viewGame.classList.remove("hidden");
+  filterControl = defaultFilter(g);        // League opens on hand-wheels
   renderControlFilter();
   el.frame.src = g.url;
   loadBoard();
@@ -299,7 +504,7 @@ function closeGame() {
 function route() {
   const m = location.hash.match(/^#game=(.+)$/);
   const g = m ? GAMES.find((x) => x.id === decodeURIComponent(m[1])) : null;
-  if (g && g.status === "live") openGame(g);
+  if (g && playable(g)) openGame(g);
   else { if (m) location.hash = ""; closeGame(); }
 }
 addEventListener("hashchange", route);
@@ -322,11 +527,19 @@ addEventListener("message", (e) => {
   if (!d || typeof d !== "object") return;
 
   if (d.type === "rexy:gameover" && activeGame && d.id === activeGame.id) {
-    if (d.control && d.control !== filterControl && filterControl !== "all") {
-      filterControl = "all"; renderControlFilter();      // don't hide their own run
+    // Don't hide their own run, and don't quote them a rank against a board
+    // they are not looking at. The game says which board it had its run ranked
+    // against (League: hand-wheels); if the filter in front of them does not
+    // cover the run, move to that board rather than to "all".
+    const ranked = d.board || d.control || "all";
+    if (d.control && !Rexy.filterCovers(filterControl, d.control)) {
+      filterControl = Rexy.filterCovers(ranked, d.control) ? ranked : d.control;
+      renderControlFilter();
     }
     loadBoard();
-    if (typeof d.rank === "number") boardSay(`Run submitted — you're #${d.rank}.`);
+    hydrateCardStats();
+    if (typeof d.rank === "number")
+      boardSay(`Run submitted — you're #${d.rank} ${boardPhrase(ranked)}.`);
   }
   if (d.type === "rexy:needsauth") { openDrawer(); say("Sign in to post a score to the global board."); }
 });
@@ -357,7 +570,7 @@ function consumeAuthHash() {
   }
   renderGrid();
 
-  try { await Rexy.init(); }
+  try { Bonus.use(await Rexy.init()); hydrateBonuses(); }
   catch (e) {
     setDot("err"); el.who.textContent = "Backend unavailable";
     el.btnAuth.classList.remove("hidden"); say(humanError(e), true);
@@ -369,12 +582,14 @@ function consumeAuthHash() {
     await refreshProfile();
     renderAuth();
     if (activeGame) loadBoard();
+    hydrateCardStats();
     if (user) say(`Signed in as ${currentProfile?.display_name || user.email}.`);
   });
 
   currentUser = await Rexy.getUser().catch(() => null);
   await refreshProfile();
   renderAuth();
+  hydrateCardStats();
   if (authErr) { openDrawer(); say(authErr, true); }
   else if (!currentUser) say("Not signed in.");
   route();

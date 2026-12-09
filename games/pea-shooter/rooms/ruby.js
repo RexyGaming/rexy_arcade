@@ -30,7 +30,8 @@
 //  🎈 Little hot-air balloon on the picnic table, weighed down by 3 balls in its basket: shoot the balls out and it floats
 //     up to the lamp, catches fire on the bulb and the flames scorch the whole ceiling (+£200). Shoot the basket while a
 //     ball's still in it: it drifts down to the floor (only popping it is left). Popping it ends the puzzle.
-//  Clappy: behind one of the four bottom bins in the cube unit. Each bin takes 3 frozen peas to knock out.
+//  🔧 Gun part (hand wheel, part 2 of 6): behind one of the four bottom bins in the cube unit (the cats). Each bin takes
+//     3 frozen peas to knock out, and they all rattle the same (no clues).
 // =====================================================================
 let X = null;
 const S = {};
@@ -1292,7 +1293,7 @@ function slimeBoom(it) {
 }
 
 // The cardboard box on the shelf over the door: 3 frozen peas knock the lid off (it's empty: a red herring).
-function hideClappyInBox(X, x, y, z) {
+function buildDoorBox(X, x, y, z) {
   const { THREE, std, addMesh, staticBody, mats } = X, w = 0.24, h = 0.16, d = 0.14;
   const card = std(0xc8a06a, { roughness: 0.9 });
   const box = new THREE.Group(); box.position.set(x, y, z); X.scene.add(box);
@@ -1309,7 +1310,7 @@ function hideClappyInBox(X, x, y, z) {
     return true;
   };
 }
-function updateClappyBox(dt) {
+function updateDoorBox(dt) {
   const B = S.cbox;
   if (B.t < 0.5) { B.t += dt; B.box.rotation.z = Math.sin(B.t * 50) * 0.04 * (1 - B.t / 0.5); }
   if (B.lidV && !B.lidV.done) {
@@ -1419,7 +1420,7 @@ function lowBinHit(Bn, p) {
   const it = X.spawn({ t: 'bin', x: Bn.x, y: 0.035, z: Bn.z, rot: Math.PI / 2, o: { kind: Bn.kind }, optional: true });
   if (it) { it.body.velocity.set(1.6, 0.9, X.rnd(-0.3, 0.3)); it.body.angularVelocity.set(0, X.rnd(-2, 2), -3); }
   X.sfx.pop();
-  if (Bn.clappy) Bn.clappy.reveal();
+  if (Bn.part) Bn.part.reveal();
 }
 function updateLowBins(dt) {
   for (const Bn of S.lowBins) if (!Bn.out && Bn.t < 0.4) { Bn.t += dt; const k = 1 - Bn.t / 0.4; Bn.m.rotation.y = Math.sin(Bn.t * 55) * 0.05 * k; Bn.m.position.x = Bn.x + Math.abs(Math.sin(Bn.t * 30)) * 0.012 * k; }
@@ -2099,7 +2100,7 @@ export default {
       for (let k = 0; k <= 4; k++) staticBox(d, top, t, cx, top / 2, z0 + t / 2 + k * 0.36, whiteWood, mats.mWall);
       const cell = k => z0 + t + 0.165 + k * 0.36;
       // bottom row: four bins wedged in tight. Every one rattles the same when hit; 3 frozen peas knock one out.
-      // Clappy is behind one of them (the cats), at the back of the cube.
+      // the gun part is behind one of them (the cats), at the back of the cube.
       const bx = x1 - 0.005 - 0.13;
       S.lowBins = ['grey', 'cats', 'diamonds', 'dots'].map((kind, k) => {
         const face = std(0xffffff, { map: binTex(X, kind), roughness: 1 });
@@ -2110,7 +2111,7 @@ export default {
         return Bn;
       });
       buildSnowman(X, cx + 0.02, top, 0.3);   // on top of the unit, fixed to it
-      S.lowBins[1].clappy = X.hideClappy(x0 + 0.075, 0.03 + 0.115, cell(1), Math.PI / 2, 0.2);
+      S.lowBins[1].part = X.hidePart(x0 + 0.09, 0.03 + 0.12, cell(1), Math.PI / 2, 0.2);
       // (the photos that used to hang here, half hidden by the doll ledge, are on the wall above the bulkhead now)
       // bean bag (soft heap in front of the cubes)
       const bb = addMesh(new THREE.SphereGeometry(0.42, 22, 14), std(0xd8ccb4, { roughness: 1 }), -1.5, 0.12, 0.2);
@@ -2151,7 +2152,7 @@ export default {
       addMesh(new THREE.PlaneGeometry(0.2, 0.75), std(0xffffff, { map: growTex(X), roughness: 1 }), (dx0 + dx1) / 2, 1.2, z - 0.052, { ry: Math.PI, cast: false });
       addMesh(new THREE.PlaneGeometry(0.2, 0.075), std(0xffffff, { map: nameTex(X) }), (dx0 + dx1) / 2, 1.68, z - 0.052, { ry: Math.PI, cast: false });
       // teal shelf over the door, with stored boxes
-      hideClappyInBox(X, 0.12, 2.08, z - 0.09);
+      buildDoorBox(X, 0.12, 2.08, z - 0.09);
       buildDoorShelf(X, z, teal);
 
       // wall shelves between the door and the chimney breast
@@ -2243,7 +2244,7 @@ export default {
   tick(dt) {
     updateLamp(dt); updateDress(dt); updateBalloon(dt);
     updateCurtains(dt);
-    updateClappyBox(dt); updateLowBins(dt);
+    updateDoorBox(dt); updateLowBins(dt);
     updateDoorShelf(dt);
     settleBins(dt);
     if (!S.tubSet) {   // the slime tub never tips over (a low hit would flip it off the shelf): it only slides, and not far

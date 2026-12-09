@@ -24,7 +24,8 @@
 //    👖 Clothes — jeans and jumpers on the wardrobe rails: shoot each one off its hanger (+£30 each)
 //    🔴 Neon    — the Rexy Arcade sign over the TV: every letter can be shot out; all ten for the bonus
 //  Wardrobe doors: a frozen pea on the handle opens them (hidden valuables inside).
-//  Clappy: on a wardrobe's top shelf, behind two storage boxes (every wardrobe has a pair; 3 frozen peas knock one off).
+//  🔧 Gun part (gun barrel, part 3 of 6): on the middle wardrobe's top shelf, above the hanging space, behind two storage
+//     boxes (every wardrobe has a pair; 3 frozen peas knock one off, no clues which).
 // =====================================================================
 let X = null;                      // the game's toolkit, kept from build()
 const S = {};                      // puzzle state
@@ -522,9 +523,9 @@ function updateNeon(dt) {
   N.pink.intensity = 1.6 * pinkOn / 4; N.yellow.intensity = 0.9 * yelOn / 6;
 }
 
-// ---------- the wardrobes' top shelves: two stacked storage boxes in each, Clappy behind one pair ----------
+// ---------- the wardrobes' top shelves: two stacked storage boxes in each, the gun part behind one pair ----------
 // Every box rattles the same when hit; it takes 3 frozen peas to knock one off the shelf (no clues which).
-function buildShelfBoxes(X, ux, z0, k, withClappy) {
+function buildShelfBoxes(X, ux, z0, k, withPart) {
   const { THREE, std, addMesh, staticBody, mats } = X, x = ux + 0.8, d = 0.18, zc = z0 + 0.02 + d / 2;   // the right-hand end (an open door would hide the left from the guns)
   const card = std(0xb8925a, { roughness: 0.9 }), tape = std(0xd8c8a0, { roughness: 0.6 });
   const mk = (y0, h, label) => {
@@ -540,10 +541,10 @@ function buildShelfBoxes(X, ux, z0, k, withClappy) {
   const lo = mk(1.6, 0.17, ['LEGO', 'CABLES', 'OLD GAMES'][k]), hi = mk(1.77, 0.18, ['XMAS', 'CARDS', 'MISC'][k]);
   lo.above = hi;
   (S.sboxes ||= []).push(lo, hi);
-  if (withClappy) {   // he stands on an old shoebox at the back, just high enough to be seen once the boxes are gone
+  if (withPart) {   // it sits on an old shoebox at the back, just high enough to be seen once the boxes are gone
     addMesh(new THREE.BoxGeometry(0.26, 0.08, 0.16), std(0x2a2a2a, { roughness: 0.8 }), x, 1.64, z0 + 0.3);
-    const C = X.hideClappy(x, 1.81, z0 + 0.27, Math.PI, 0.22);
-    lo.clappy = hi.clappy = C;
+    const C = X.hidePart(x, 1.8, z0 + 0.27, Math.PI, 0.22);
+    lo.part = hi.part = C;
   }
 }
 const boxLabel = (X, t) => once('blabel' + t, () => X.canvasTex(128, 52, (g, w, h) => { g.fillStyle = '#f4efe2'; g.fillRect(0, 0, w, h); g.fillStyle = '#222'; g.font = 'bold 22px Marker Felt, Comic Sans MS, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, w / 2, h / 2); }));
@@ -558,7 +559,7 @@ function knockBox(Bx, v) {
   const it = X.spawn({ t: 'storebox', x: Bx.g.position.x, y: Bx.y0 + 0.003, z: Bx.z, rot: 0, o: { h: Bx.h }, optional: true });
   if (it) { it.body.velocity.set(v.x * 0.08, 0.6, -1.1); it.body.angularVelocity.set(-3, X.rnd(-1, 1), 0); it.lastOwner = X.actor; }
   X.sfx.pop();
-  if (Bx.clappy) Bx.clappy.reveal();
+  if (Bx.part) Bx.part.reveal();
   if (Bx.above && !Bx.above.off) knockBox(Bx.above, { x: 0 });   // the top box comes down with it
 }
 function updateShelfBoxes(dt) {
@@ -1502,7 +1503,7 @@ export default {
           const c = kind === 'jumper' ? jumperCols[ji++ % jumperCols.length] : jeansCols[ni++ % jeansCols.length];
           buildGarment(X, kind, c, ux + 0.19 + i * 0.125, wcz, Math.PI - 0.75, kind === 'jumper' && (ji % 3 === 0) ? '#f4f0ea' : null);
         });
-        buildShelfBoxes(X, ux, wz0, k, k === 1);   // Clappy: the middle wardrobe
+        buildShelfBoxes(X, ux, wz0, k, k === 1);   // the gun part: the middle wardrobe
         for (const left of [true, false]) {
           const hx = left ? ux + 0.006 : ux1 - 0.006;
           makeDoor({

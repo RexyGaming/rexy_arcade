@@ -18,7 +18,63 @@ const RULES = {
   obsKillDepth: 0,    // centre inside furniture = out
   finishR: 190,       // centre within this of the finish point ends the run
   cpR: 320,           // centre within this of a checkpoint ticks it
-  coinGrabExtra: 0.5  // coin collected when centre within coinR + markerR*this
+  coinGrabExtra: 0.5, // coin collected when centre within coinR + markerR*this
+  gateLead: 0           // a gate is crossed the moment the marker's centre passes its line
+};
+
+// Rexy Racer League plays by different rules from a time trial. Nothing is fatal:
+// the course is continuous, and everything that goes wrong costs you speed rather
+// than the run. Trial levels are untouched - a level opts in with mode:'league'.
+const LEAGUE = {
+  // A League car is a racing car, not a marker: it takes up a real share of the
+  // road, so there is a line to hold rather than a whole lane to wander in.
+  carScale:  1.35,    // how much bigger than the time-trial marker it is
+  grassGrip: 0.25,    // fully off the road you keep going, at a quarter of the speed
+  coneGrip:  0.40,    // and at 40% while you are shouldering a cone aside
+  stopTime:  0.50,    // a barrel or a concrete barrier does not move: you stop dead
+  rampTime:  1.00,    // ...then wind back up to full speed over this
+
+  // A wall of tyres gives, so touching one costs you far less than hitting
+  // anything that does not. It does not throw you back and it does not hold on:
+  // it knocks the speed out of you for a quarter of a second and then lets you
+  // wind back up. Enough to be a reason to stay off them, not enough to be
+  // annoying - and only on real contact, so lining a corner with them marks
+  // the edge of the road without punishing anyone who gets close to it.
+  tyreGrip:  0.25,    // what reaches the road while the tyres have the speed out of you
+  tyreTime:  0.25,    // how long that lasts
+  tyreRamp:  0.25,    // ...and how long to wind back up to full speed afterwards
+
+  // A solid barrier met square-on stops you dead. Met at a glance it deflects
+  // you along its face instead, because being stopped dead by a wall you only
+  // brushed is the kind of thing that makes a course feel unfair.
+  squareOn:   0.55,   // how much of your travel must be INTO the face to count as square-on
+  slideKeep:  0.80,   // how much speed a glancing blow leaves you
+
+  // Ice. Nothing here slows you down: the cost is that the car no longer goes
+  // where the hand goes, and that left and right stop meaning what they did.
+  iceSlide:   0.90,   // how much of last frame's travel carries into this one
+  iceTurn:    2.20,   // radians a second the control grid follows the slide
+  iceSnap:    9.00    // ...and how fast it snaps back square once you are off the ice
+};
+
+// What each piece of furniture does to you in League.
+//   soft   - you shoulder it aside and it costs you grip        (cones)
+//   tyres  - they give: a short, cheap loss of speed on contact  (tyre walls)
+//   solid  - it does not move: square-on stops you dead, a glance deflects you
+//            (barrels, concrete barriers, trees, street furniture)
+// Anything not listed here is solid, so a new piece of furniture is a wall
+// until somebody decides otherwise, rather than silently being driveable.
+const LEAGUE_HIT = { cone: 'soft', tyres: 'tyres' };
+const LEAGUE_SOFT = { cone: true };          // kept: older levels and the editor read it
+const hitKind = (t) => LEAGUE_HIT[t] || 'solid';
+
+// The ground you are driving on, beyond the road itself. A level paints these
+// as zones; the road is 'road' and everything off it is 'grass' without anyone
+// having to draw anything.
+const SURFACES = {
+  road:  { name: 'Road',   grip: 1,    slide: 0 },
+  grass: { name: 'Grass',  grip: LEAGUE.grassGrip, slide: 0 },
+  ice:   { name: 'Slippery', grip: 1,  slide: LEAGUE.iceSlide }
 };
 
 const DEFAULTS = {
@@ -26,6 +82,16 @@ const DEFAULTS = {
   id: 'untitled', title: 'Untitled', byline: '', blurb: 'Steady hands. Follow the track, don\'t touch the walls.',
   tips: [], badges: ['rexy', 'aco', 'tinytape'],
   roads: [], kerbs: [], obstacles: [], coins: [], checkpoints: [],
+  // Painted ground: [{t:'ice', p:[[x,y]...]}] for an area, or {t,x,y,r} for a
+  // round patch. The road and the grass either side of it need no zone - these
+  // are for the places that behave differently from both.
+  zones: [],
+  mode: 'trial',        // 'trial' = the original one-way run; 'league' = laps of a loop
+  laps: 3,              // League only: how many times round
+  gates: [],            // League only: [[[x1,y1],[x2,y2]]...] lines across the track.
+                        // gates[0] is the start/finish line and sits on the start
+                        // position; the rest are the lap's checkpoints, and all of
+                        // them have to be crossed before the line counts a lap.
   start: [0, 0], finish: [1000, 0], finishYaw: 0, startStyle: 'dot',
   coinR: 55, coinBonus: 0.5, edgePad: 50,
   gold: 30, silver: 45, bronze: 60
@@ -35,8 +101,10 @@ function normalise(src) {
   const L = Object.assign({}, DEFAULTS, src || {});
   // older extracts used halfWidthPad for the same thing
   if (src && src.halfWidthPad != null && src.edgePad == null) L.edgePad = src.halfWidthPad;
-  for (const k of ['roads', 'kerbs', 'obstacles', 'coins', 'checkpoints', 'tips', 'badges'])
+  for (const k of ['roads', 'kerbs', 'obstacles', 'coins', 'checkpoints', 'gates', 'tips', 'badges'])
     if (!Array.isArray(L[k])) L[k] = [];
+  if (L.mode !== 'league') L.mode = 'trial';
+  L.laps = Math.max(1, Math.round(+L.laps || 1));
   return L;
 }
 
@@ -144,6 +212,48 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
+// ---------- gate lines (League) ----------
+// A gate is a line drawn right across the track, so unlike a checkpoint circle you
+// can sail past the end of it and miss it. Crossing is tested against the segment
+// the marker actually travelled this frame, which is what stops a big mouse jump
+// from tunnelling through the line.
+// Returns 0 for no crossing, or +1 / -1 for which way it was crossed, so a lap
+// cannot be farmed by reversing back over the start line.
+function crossGate(gate, from, to) {
+  const [g0, g1] = gate;
+  const gx = g1[0] - g0[0], gy = g1[1] - g0[1];
+  const mx = to[0] - from[0], my = to[1] - from[1];
+  const den = gx * my - gy * mx;
+  if (Math.abs(den) < 1e-9) return 0;            // travelling along the line
+  const dx = from[0] - g0[0], dy = from[1] - g0[1];
+  const t = (dx * gy - dy * gx) / den;           // along the move, 0..1
+  const u = (dx * my - dy * mx) / den;           // along the gate, 0..1
+  if (t < 0 || t > 1 || u < 0 || u > 1) return 0;
+  return den > 0 ? 1 : -1;
+}
+
+// Where a gate sits and which way it faces, for drawing it and for the editor.
+// (nx,ny) is the way through the gate that counts - the line turned 90 degrees -
+// so a gate's own winding is what decides its direction, and the editor, the
+// drawing and the game all read it from here.
+function gateInfo(gate) {
+  const [a, b] = gate;
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+  return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], len,
+           deg: Math.atan2(dy, dx) * 180 / Math.PI, nx: -dy / len, ny: dx / len };
+}
+
+// How much of a disc of radius R lies past a straight edge, where d is the
+// signed distance from the disc's centre to that edge - negative inside, zero
+// on it, positive outside. The area of a circular segment, over the area of the
+// circle. This is what makes the grass fair: a wheel on the verge should not
+// cost what all four wheels on it costs, and a car is a circle here, so the
+// answer is exact rather than sampled.
+function discFraction(d, R) {
+  const t = Math.max(-1, Math.min(1, d / Math.max(1e-6, R)));
+  return (Math.acos(-t) + t * Math.sqrt(Math.max(0, 1 - t * t))) / Math.PI;
+}
+
 function buildWorld(levelIn) {
   const L = normalise(levelIn);
   const reach = Math.max(L.edgePad, RULES.markerR + RULES.warnBand) + 12;
@@ -233,6 +343,36 @@ function buildWorld(levelIn) {
     if (b) for (const o of b) { const g = obsGapOne(o, px, py); if (g < best) { best = g; if (best <= 0) return 0; } }
     return best;
   }
+  // League: what is this marker of radius r in contact with? In a time trial
+  // furniture is fatal so nothing needs to know; in League it has to hold you up
+  // instead, which means knowing which pieces and how deep.
+  function obstacleContacts(px, py, r) {
+    const out = [];
+    const b = hget(obsH, px, py);
+    if (b) for (const o of b) { const g = obsGapOne(o, px, py); if (g < r) out.push({ o: o, gap: g }); }
+    return out;
+  }
+  // The point on a piece of furniture nearest (px,py) - what a solid piece pushes
+  // you away from. Inside a box it leaves by its nearest face, so you are never
+  // sucked through to the far side.
+  function obstacleNearest(o, px, py) {
+    if (o.h != null) {
+      const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy) || 1;
+      return [o.x + dx / d * o.h, o.y + dy / d * o.h];
+    }
+    const r = (o.a || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    const dx = px - o.x, dy = py - o.y;
+    let lx = dx * c + dy * s, ly = -dx * s + dy * c;
+    if (Math.abs(lx) <= o.hx && Math.abs(ly) <= o.hy) {
+      if (o.hx - Math.abs(lx) < o.hy - Math.abs(ly)) lx = (lx < 0 ? -1 : 1) * o.hx;
+      else ly = (ly < 0 ? -1 : 1) * o.hy;
+    } else {
+      lx = Math.max(-o.hx, Math.min(o.hx, lx));
+      ly = Math.max(-o.hy, Math.min(o.hy, ly));
+    }
+    return [o.x + lx * c - ly * s, o.y + lx * s + ly * c];
+  }
+
   function obstaclePenetration(px, py) {
     let deep = 0;
     const b = hget(obsH, px, py);
@@ -265,6 +405,51 @@ function buildWorld(levelIn) {
     return best;
   }
 
+  // ---- painted ground ----
+  // Zones are areas of a surface that is neither road nor grass: ice, so far.
+  // A zone is a polygon {t, p:[[x,y]...]} or a round patch {t, x, y, r}.
+  const zoneH = makeHash();
+  for (const z of L.zones || []) {
+    let x0, y0, x1, y1;
+    if (z.p && z.p.length) {
+      x0 = y0 = Infinity; x1 = y1 = -Infinity;
+      for (const q of z.p) {
+        if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0];
+        if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1];
+      }
+    } else if (z.r) { x0 = z.x - z.r; x1 = z.x + z.r; y0 = z.y - z.r; y1 = z.y + z.r; }
+    else continue;
+    hput(zoneH, x0 - reach, y0 - reach, x1 + reach, y1 + reach, z);
+  }
+  function inZone(z, px, py) {
+    if (z.r) return Math.hypot(px - z.x, py - z.y) <= z.r;
+    const p = z.p; let hit = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const a = p[i], b = p[j];
+      if ((a[1] > py) !== (b[1] > py) &&
+          px < (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]) + a[0]) hit = !hit;
+    }
+    return hit;
+  }
+  // Which surface is under a single point, or null for none painted.
+  function zoneAt(px, py) {
+    const b = hget(zoneH, px, py);
+    if (b) for (let i = b.length - 1; i >= 0; i--) if (inZone(b[i], px, py)) return b[i].t;
+    return null;                       // the last one painted is the one on top
+  }
+  // How much of a car of radius R is standing on each painted surface. Sampled
+  // on a ring rather than solved, because a zone is any shape at all - nine
+  // points is enough to tell a wheel on the ice from the whole car on it.
+  const RING = [];
+  for (let i = 0; i < 8; i++) RING.push([Math.cos(i / 8 * Math.PI * 2), Math.sin(i / 8 * Math.PI * 2)]);
+  function zoneCover(px, py, R) {
+    const out = {};
+    const add = (t) => { if (t) out[t] = (out[t] || 0) + 1 / 9; };
+    add(zoneAt(px, py));
+    for (const u of RING) add(zoneAt(px + u[0] * R * 0.72, py + u[1] * R * 0.72));
+    return out;
+  }
+
   function bounds(margin) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     const eat = (p) => { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; };
@@ -275,8 +460,11 @@ function buildWorld(levelIn) {
     return { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m };
   }
 
-  return { L, RULES, edgeOvershoot, obstacleGap, obstaclePenetration, probe, roadAt, bounds, insideKerb };
+  return { L, RULES, edgeOvershoot, obstacleGap, obstaclePenetration, obstacleContacts, obstacleNearest,
+           probe, roadAt, bounds, insideKerb, crossGate, gateInfo, zoneAt, zoneCover };
 }
 
-root.RacerCore = { RULES, DEFAULTS, normalise, sampleCurve, buildPieces, compileRoad, buildWorld, segDist };
+root.RacerCore = { RULES, LEAGUE, LEAGUE_SOFT, LEAGUE_HIT, hitKind, SURFACES, DEFAULTS,
+                   normalise, sampleCurve, buildPieces, compileRoad, buildWorld,
+                   segDist, crossGate, gateInfo, discFraction };
 })(typeof window !== 'undefined' ? window : self);

@@ -81,6 +81,16 @@ body.two .pane[data-i="1"] .pea:not(.f){background:radial-gradient(circle at 34%
 .secrets{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0 4px}
 .secrets span{font-size:13px;padding:4px 9px;border-radius:99px;background:#e9e2cc;color:#9a917a}
 .secrets span.on{background:#4f9a2a;color:#fff}
+/* posting to the Rexy Arcade board (end card, only inside the arcade) */
+.arcpost{margin:12px auto 4px;max-width:520px;padding:10px 12px;border-radius:14px;background:#f3eedd}
+.arcpost h3{margin:0 0 6px;font-size:17px}
+.postrow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:6px 0}
+.postrow input,.postrow select{font:inherit;font-size:16px;padding:6px 10px;border-radius:10px;border:2px solid #d8cfb4;background:#fff;color:#3b3526;min-width:0}
+.postrow input{width:150px}
+.postrow .who{font-weight:700}
+.postnote{font-size:14px;margin:2px 0 4px;color:#5d5540}
+.postnote.err{color:#b23b1e}
+.postnote .first{display:block;font-size:16px;color:#b07a00;font-weight:700}
 .winner{font-size:26px;font-weight:700;color:#3f8a1e;margin-top:6px}
 @media (max-width:640px){.pod{transform:scale(.72)}#timer{font-size:24px}#knocked{font-size:19px}#banner{font-size:26px}}
 /* phones: clock top-right so it clears the score panel */
@@ -248,7 +258,7 @@ function jars(c, depth, y, alongX, n) {
   return out;
 }
 const LEVELS = [{
-  id: 'kitchen', name: 'Monday Morning', peas: 120, time: 300,
+  id: 'kitchen', name: 'Monday Morning', part: 1, peas: 120, time: 300,
   items: [
     // north worktop: tin pyramid, utensils, kettle on hob, cereal, mugs
     {t:'tin',x:-2.38,z:NZ,o:{c:'beans'}},{t:'tin',x:-2.30,z:NZ,o:{c:'tomato'}},{t:'tin',x:-2.22,z:NZ,o:{c:'beans'}},
@@ -352,7 +362,8 @@ const LEVELS = [{
 //  RENDERER / SCENE / PHYSICS
 // =====================================================================
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
+const ISO = new URLSearchParams(location.search).has('iso');   // ?iso: render the arcade card picture (see isoShot)
+try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: ISO, preserveDrawingBuffer: ISO }); }
 catch (e) { window.__peaFail && window.__peaFail('Could not create the 3D view: ' + (e && e.message || e)); throw e; }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -538,57 +549,82 @@ function surfaceAt(x, z, y) {
   return top;
 }
 
-// ---------- Clappy: the Rexy Racer star hides once in every level ----------
-// A cut-out of Clappy (the racer's own sprite sheet: 4 chomp frames side by side). The room hides him and decides
-// what reveals him: a secret spot you have to find with no clues. He isn't one of the room's listed secrets, so
-// the HUD and the menu never hint he's there; he only shows on the results card once he's found.
-const clappyTex = new THREE.TextureLoader().load('clappy.png');
-clappyTex.colorSpace = THREE.SRGBColorSpace; clappyTex.repeat.set(0.25, 1);
-const clappies = [];
-let clappyFound = false;
-// He's a 3D disc standing on edge (Clappy art on both faces, a yellow rim). Finding him isn't enough: SHOOT him
-// (+£250). He shuts his mouth, rolls over upside down and calls "end board", like the end of a take in Rexy Racer.
-const endBoard = new Audio('endboard.mp3'); endBoard.preload = 'auto';
-const _cq = new THREE.Quaternion(), _cx = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), _cp = new THREE.Vector3();
-function hideClappy(x, y, z, ry = 0, size = 0.22) {
-  const tex = clappyTex.clone(); tex.needsUpdate = true;
-  const face = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 });
+// ---------- Gun parts: the new pea shooter, one part hidden in every level ----------
+// Pea Shooter's second stage gets a new gun (rapid fire + a carrot launcher). It comes in 6 parts, one hidden in each
+// level: the level file says which ("part": 2), the room decides where and what opens its hiding place (a secret
+// spot, no clues). It isn't one of the room's listed secrets, so the HUD and the menu never hint it's there.
+// Shoot it to collect it (+£250 every run). The first time a player (their arcade account, or this browser when
+// signed out) collects a part, the banner names it: "HAND WHEEL · PART 1 OF 6". They keep it for good after that.
+const PARTS = [null,
+  { name: 'Hand wheel', model: 'wheel' }, { name: 'Hand wheel', model: 'wheel' }, { name: 'Gun barrel', model: 'barrel' },
+  { name: 'Part 4', model: 'wheel' }, { name: 'Part 5', model: 'wheel' }, { name: 'Part 6', model: 'wheel' }];
+const PARTS_KEY = 'peashooter.parts';
+const partsOwned = new Set((() => { try { return JSON.parse(localStorage.getItem(PARTS_KEY) || '[]'); } catch (e) { return []; } })());
+const parts = [];
+let partFound = 0;   // the part number collected this run (0 = none)
+function partModel(kind, size) {
+  const g = new THREE.Group();
+  const metal = std(0xc9ccd2, { metalness: 0.85, roughness: 0.28 }), dark = std(0x3a3f45, { metalness: 0.7, roughness: 0.4 });
+  if (kind === 'barrel') {   // a chunky green barrel with cooling rings and a muzzle, propped at an angle
+    const L = size * 1.25, r = size * 0.11, green = std(0x4caf2a, { metalness: 0.4, roughness: 0.35 });
+    const b = new THREE.Group(); b.rotation.z = 0.5; g.add(b);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 20), green); tube.rotation.z = Math.PI / 2; b.add(tube);
+    for (let i = 0; i < 5; i++) { const fin = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.45, r * 1.45, L * 0.035, 20), metal); fin.rotation.z = Math.PI / 2; fin.position.x = -L * 0.3 + i * L * 0.09; b.add(fin); }
+    const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.3, r * 1.15, L * 0.12, 20, 1, true), dark); muzzle.rotation.z = Math.PI / 2; muzzle.position.x = L * 0.5; b.add(muzzle);
+    const bore = new THREE.Mesh(new THREE.CircleGeometry(r * 0.75, 16), std(0x101010)); bore.rotation.y = Math.PI / 2; bore.position.x = L * 0.56; b.add(bore);
+    const mount = new THREE.Mesh(new THREE.BoxGeometry(L * 0.18, r * 1.2, r * 2.2), dark); mount.position.set(-L * 0.42, -r * 0.4, 0); b.add(mount);
+  } else {                   // a hand wheel: rim, hub, four spokes and a red spinner handle
+    const R = size * 0.42, tube = R * 0.11;
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(R, tube, 12, 40), metal));
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.2, R * 0.2, R * 0.3, 20), dark); hub.rotation.x = Math.PI / 2; g.add(hub);
+    for (const a of [Math.PI / 4, -Math.PI / 4]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(R * 1.9, tube * 1.2, tube * 0.9), metal); sp.rotation.z = a; g.add(sp); }   // 4 spokes
+    const ka = -Math.PI / 2 + 0.35, knob = new THREE.Mesh(new THREE.CylinderGeometry(tube * 1.1, tube * 1.35, R * 0.55, 14), std(0xd8322a, { roughness: 0.35 }));
+    knob.rotation.x = Math.PI / 2; knob.position.set(Math.cos(ka) * R, Math.sin(ka) * R, R * 0.28); g.add(knob);   // the spinner handle on the rim
+  }
+  return g;
+}
+// rooms call this where the part hides; it returns { reveal() } for whatever opens the hiding place
+function hidePart(x, y, z, ry = 0, size = 0.22) {
+  const n = level.part | 0, P = PARTS[n];
+  if (!P) return { reveal() {} };   // a level without a part (e.g. a ride course)
   const m = new THREE.Group(); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m);
-  const disc = new THREE.Group(); m.add(disc);                       // disc: the part that rolls over
-  const t = size * 0.13, r = size * 0.47;
-  for (const s of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(size, size), face); f.position.z = s * t / 2; if (s < 0) f.scale.x = -1; disc.add(f); }
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r, r, t, 32, 1, true, 0.9, Math.PI * 2 - 1.8), std(0xf2c21a, { roughness: 0.5, side: THREE.DoubleSide }));
-  rim.rotation.set(Math.PI / 2, 0, -Math.PI / 2); disc.add(rim);    // round the edge, leaving his mouth open
-  const body = new CANNON.Body({ mass: 0, material: mWall, shape: new CANNON.Cylinder(r, r, t, 12) }); world.addBody(body);
-  body.label = 'Clappy';
-  const C = { m, disc, tex, body, t: 0, hit: false, rollT: 0, size,
-    reveal() { C.shown = true; },                                     // rooms call this when they open his hiding place
-    sync() {
-      disc.updateWorldMatrix(true, false); disc.getWorldQuaternion(_cq).multiply(_cx); disc.getWorldPosition(_cp);
-      body.position.set(_cp.x, _cp.y, _cp.z); body.quaternion.set(_cq.x, _cq.y, _cq.z, _cq.w); body.aabbNeedsUpdate = true;
-    } };
+  const spin = new THREE.Group(); m.add(spin); spin.add(partModel(P.model, size));
+  const body = new CANNON.Body({ mass: 0, material: mWall, shape: new CANNON.Sphere(size * 0.45) }); world.addBody(body);
+  body.label = P.name;
+  const C = { m, spin, body, n, size, t: Math.random() * 6, got: false, gotT: 0,
+    reveal() { C.shown = true; },
+    sync() { spin.getWorldPosition(_cp); body.position.set(_cp.x, _cp.y, _cp.z); body.aabbNeedsUpdate = true; } };
   body.onPea = (p, pt) => {
-    if (C.hit) return true;
-    C.hit = true; C.rollT = 0; tex.offset.x = 0.75;                 // mouth shut
-    try { const a = endBoard.cloneNode(); a.volume = 0.95; a.play().catch(() => {}); } catch (e) {}
-    for (let i = 0; i < 16; i++) spark(pt, 0xffd24a);
-    if (!clappyFound) {
-      clappyFound = true; const who = p.owner || actor || players[0];
-      credit(2500, who); banner(tag(who) + '🎬 YOU SHOT CLAPPY! +£250', true); updateHUD();
-    }
+    if (C.got) return true;
+    C.got = true; C.gotT = 0;
+    const who = p.owner || actor || players[0], first = !partsOwned.has(n);
+    for (let i = 0; i < 24; i++) spark(pt, i % 2 ? 0xffd24a : 0x9be36a);
+    sfx.fanfare(); credit(2500, who); partFound = n;
+    floatText('+' + money(2500), pt);
+    banner(tag(who) + (first ? `🔧 ${P.name.toUpperCase()} · PART ${n} OF 6` : `🔧 ${P.name} +£250`), true);
+    if (first) collectPart(n);
+    updateHUD();
     return true;
   };
-  C.sync(); clappies.push(C); return C;
+  C.sync(); parts.push(C); return C;
 }
-function updateClappy(dt) {
-  for (const C of clappies) {
+function collectPart(n) {
+  partsOwned.add(n);
+  if (ARC.partsDb) arcadePart(n);   // signed in to the arcade: the account keeps it
+  else try { localStorage.setItem(PARTS_KEY, JSON.stringify([...partsOwned])); } catch (e) {}   // otherwise this browser does
+}
+const _cp = new THREE.Vector3();
+function updateParts(dt) {
+  for (const C of parts) {
+    if (!C.body) continue;
     C.t += dt;
-    if (!C.hit) C.tex.offset.x = (Math.floor(C.t * 6) % 3) * 0.25;   // chomping away (the open frames)
-    else if (C.rollT < 1) {                                           // rolls over onto his head, with a little hop
-      C.rollT = Math.min(1, C.rollT + dt / 0.7); const k = 1 - (1 - C.rollT) ** 3;
-      C.disc.rotation.z = Math.PI * k; C.disc.position.y = Math.sin(C.rollT * Math.PI) * C.size * 0.35;
+    if (!C.got) { C.spin.rotation.y = C.t * 1.2; C.spin.position.y = Math.sin(C.t * 2.2) * C.size * 0.06; }
+    else {   // whizzes up, spinning, and shrinks away
+      C.gotT += dt; const k = Math.min(1, C.gotT / 0.9);
+      C.spin.rotation.y += dt * (6 + k * 20); C.spin.position.y = k * 0.35; C.spin.scale.setScalar(Math.max(0.001, 1 - k * k));
+      if (k >= 1) { C.m.visible = false; world.removeBody(C.body); C.body = null; continue; }
     }
-    C.sync();   // his body follows him (rooms move him: rising out of a box, falling with a shelf…)
+    C.sync();   // its body follows it (rooms move it: in a box that falls, on a shelf…)
   }
 }
 
@@ -683,9 +719,9 @@ function buildKitchen() {
   // wall cupboards with doors (north + south)
   upperRun(-ROOM, 2.05, -ROOM, -ROOM + 0.35, 1);
   const southCups = upperRun(-ROOM, 1.3, ROOM, ROOM - 0.35, -1);
-  { // Clappy hides at the back of the 4th south wall cupboard (behind you at the start)
-    const D = southCups[3]; D.onHit = clappyCupboardHit; D.clappyHits = 0;
-    D.clappy = hideClappy(-0.85, UB + 0.25, ROOM - 0.05, Math.PI, 0.26);   // at the back, peeking over whatever is on the shelf
+  { // the gun part hides at the back of the 4th south wall cupboard (behind you at the start)
+    const D = southCups[3]; D.onHit = stuckCupboardHit; D.stuckHits = 0;
+    D.part = hidePart(-0.85, UB + 0.2, ROOM - 0.08, Math.PI, 0.24);   // at the back, over whatever is on the shelf
   }
 
   buildFridge();
@@ -809,14 +845,14 @@ function upperRun(x0, x1, zBack, zFront, nz) {
   }
   return made;
 }
-// Clappy's cupboard: it's stuck. It takes 3 frozen peas (anywhere on the door) to open it, and until then it just
-// rattles like any stuck door (no peeking open, no clues)
-function clappyCupboardHit(D, p, along, ly, P, pt) {
+// The gun part's cupboard: it's stuck. It takes 3 frozen peas (anywhere on the door) to open it, and until then it
+// just rattles like any stuck door (no peeking open, no clues)
+function stuckCupboardHit(D, p, along, ly, P, pt) {
   if (D.isOpen) return;
-  if (p.kind === 'f' && ++D.clappyHits >= 3) {
+  if (p.kind === 'f' && ++D.stuckHits >= 3) {
     D.openDoor();
     if (!secret('cupboard', 200, '🚪 CUPBOARD OPEN!')) award(50, pt);
-    D.clappy.reveal();
+    D.part.reveal();
   } else D.rattle();
 }
 function cupboardHit(D, p, along, ly, P, pt) {
@@ -1451,6 +1487,7 @@ let score = 0, knockedCount = 0, requiredTotal = 0, timeLeft = 0, state = 'menu'
 let outTimer = 0, endTimer = -1, acc = 0, shake = 0, flicker = 0;
 let toaster = null;
 const found = new Set();
+const foundBy = {};   // secret key -> the player index who found it (for the arcade board)
 const isTouch = matchMedia('(pointer:coarse)').matches;
 if (isTouch) document.body.classList.add('touch');
 // scores are kept as points; the money shown is points ÷ 10
@@ -1506,10 +1543,13 @@ function loadLevel(L) {
 // =====================================================================
 const peaGeo = new THREE.SphereGeometry(1, 14, 10);
 const _v = new THREE.Vector3();
-function shoot(pl) {
+function shoot(pl, want) {   // want: 'f' a frozen pea, 'n' an ordinary one (a frozen one if that's all that's left), or the next in the pod
   if (state !== 'play' || pl.cool > 0 || !pl.ammo.length) return;
+  let k = 0;
+  if (want === 'f') { k = pl.ammo.indexOf('f'); if (k < 0) { sfx.tink('n'); return; } }   // no frozen peas: just a click
+  else if (want === 'n') k = Math.max(0, pl.ammo.findIndex(x => x !== 'f'));
   pl.cool = 0.22;
-  const kind = pl.ammo.shift(), P = kind === 'f' ? FROZEN : PEA, cam = pl.cam;
+  const kind = pl.ammo.splice(k, 1)[0], P = kind === 'f' ? FROZEN : PEA, cam = pl.cam;
   if (infinitePeas) pl.ammo.push('n');   // ∞: the pod never runs down
   cam.position.copy(pl.eye); cam.rotation.set(pl.pitch, pl.yaw, 0); cam.updateMatrixWorld();
   const dir = cam.getWorldDirection(new THREE.Vector3());
@@ -1603,7 +1643,7 @@ function award(pts, pos, text) { credit(pts, actor || players[0]); floatText(tex
 function secret(key, pts, text) {
   if (found.has(key)) return false;
   const who = actor || players[0];
-  found.add(key); credit(pts, who); banner(tag(who) + text, true); sfx.fanfare(); updateHUD(); return true;
+  found.add(key); foundBy[key] = who.idx; credit(pts, who); banner(tag(who) + text, true); sfx.fanfare(); updateHUD(); return true;
 }
 
 // =====================================================================
@@ -2137,7 +2177,7 @@ function updateScope(pl) {
   h.range.textContent = range ? `RANGE ${range.toFixed(2)} m` : 'RANGE —';
   h.target.innerHTML = name ? `🎯 ${name}${sub ? ` <span class="sub">${sub}</span>` : ''}` : '';
   // bullet drop: fly a virtual pea along the current aim and mark where it is at each range
-  const P = pl.ammo[0] === 'f' ? FROZEN : PEA;
+  const P = nextKind(pl) === 'f' ? FROZEN : PEA;
   _pp.set(0, -0.04, -0.45); cam.localToWorld(_pp);
   _pv.copy(_dir).multiplyScalar(P.speed);
   const W = paneW(), H = innerHeight, cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.42;
@@ -2251,9 +2291,9 @@ function renderPod(pl) {
   for (let i = 0; i < Math.min(10, a.length); i++) { const d = document.createElement('div'); d.className = 'pea' + (a[i] === 'f' ? ' f' : ''); h.peaRow.appendChild(d); }
   const fz = a.filter(x => x === 'f').length;
   h.ammoNum.innerHTML = (fz ? `<span class="fz">❄×${fz}</span>` : '') + (infinitePeas ? '×∞' : `×${a.length}`);
-  const next = a[0];
+  const next = nextKind(pl), frosty = pl.frostOwn ? a.includes('f') : next === 'f';
   pl.nextPea.visible = !!next; pl.nextPea.material = next === 'f' ? M.frozenPea : pl.peaMat;
-  for (const b of [pl.vmBarrel, pl.gun.barrel]) b.material = next === 'f' ? pl.frostMat : pl.barrelMat;   // frosty while a frozen pea is loaded
+  for (const b of [pl.vmBarrel, pl.gun.barrel]) b.material = frosty ? pl.frostMat : pl.barrelMat;   // frosty while a frozen pea is loaded (or, with its own button, held)
   h.cross.classList.toggle('frozen', next === 'f');
   updateHopper(pl);
 }
@@ -2381,7 +2421,11 @@ const rp = createPlayers(rideKit({
   actions: [
     { id: 'fire', label: 'Fire', verb: 'shoot', keys: ['KeyX', 'Comma'], pad: 'RT', shared: ['LT', 'RT'], mouse: 0, touch: 'FIRE' },
     { id: 'zoom', label: 'Zoom', verb: 'look down the sight', keys: ['KeyZ', 'KeyM'], pad: 'LT', shared: ['LB', 'RB'], mouse: 2, touch: 'AIM', latch: true },
+    // ❄️ Frozen pea: the same buttons as Fire to start with (frozen peas go in turn, as they always have). Give it a
+    // button of its own in Controls and Fire skips the frozen ones, so they're saved for when you want them.
+    { id: 'frost', label: 'Frozen pea', verb: 'fire a frozen pea', keys: ['KeyX', 'Comma'], pad: 'RT', shared: ['LT', 'RT'], mouse: 0, touch: '❄️' },
   ],
+  rexyButtons: [0, 2, 0],   // Rexy Wheels joystick: fire, zoom, frozen pea (same as fire until it's given its own)
   menuExtra: () => (LEVEL_LIST.length > 1
     ? `<div class="lvlpick">${LEVEL_LIST.map((l, i) => `<button class="lv ${l.id === level.id ? 'on' : 'ghost'}" data-m="L:${l.id}">${i + 1} · ${l.name}</button>`).join('')}</div>`
     : `<div class="sub">Level ${levelNo()} · ${level.name}</div>`)
@@ -2398,9 +2442,9 @@ const rp = createPlayers(rideKit({
   quit: false,                                      // as before: Resume or Controls (the desktop app adds its own Quit)
   onStart: n => { audio(); setMode(n === 2); resetPlayers(); updateHUD(); },
   onState: st => { if (state !== 'edit') state = st; },   // the template's menu / play / paused / controls / over
-  controlsExtra: () => `<div class="keys gfxrow"><b>Graphics:</b> ${['auto', '0', '1', '2', '3'].map(v => `<button class="seg sm ${gfxMode === v ? 'on' : ''}" data-a="gfx" data-v="${v}">${v === 'auto' ? 'Auto' + (gfxMode === 'auto' && gfxLvl ? ' (now ' + GFX[gfxLvl].name + ')' : '') : GFX[+v].name}</button>`).join('')}
+  controlsExtra: () => frostRow() + `<div class="keys gfxrow"><b>Graphics:</b> ${['auto', '0', '1', '2', '3'].map(v => `<button class="seg sm ${gfxMode === v ? 'on' : ''}" data-a="gfx" data-v="${v}">${v === 'auto' ? 'Auto' + (gfxMode === 'auto' && gfxLvl ? ' (now ' + GFX[gfxLvl].name + ')' : '') : GFX[+v].name}</button>`).join('')}
       <br><small>Auto lowers the detail by itself if the game runs slowly.</small></div>`,
-  onControls: (a, b) => { if (a === 'gfx') setGfx(b.dataset.v); },
+  onControls: (a, b) => { if (a === 'gfx') setGfx(b.dataset.v); else if (a === 'frost') setFrost(+b.dataset.i, b.dataset.v === 'own'); },
 }));
 document.addEventListener('change', e => {   // the ∞ Infinite peas tick box on the title card
   if (e.target.id !== 'infPeas') return;
@@ -2409,6 +2453,11 @@ document.addEventListener('change', e => {   // the ∞ Infinite peas tick box o
 });
 const menu = () => rp.menu();
 const pause = () => rp.pause();
+// the results card's gun-parts line: what this run found, and how much of the new pea shooter they've collected
+function partsLine() {
+  const n = partsOwned.size; if (!n && !partFound) return '';
+  return `<div class="stat">🔧 ${partFound ? `<b>${PARTS[partFound].name} found!</b> · ` : ''}New pea shooter: <b>${n}</b> / 6 parts</div>`;
+}
 function end(reason) {
   if (state !== 'play') return;
   rp.end();   // state → 'over', and the mouse is let go
@@ -2431,9 +2480,10 @@ function end(reason) {
     ${infinitePeas ? '<div class="stat inf">∞ Infinite peas: just for fun, this score doesn’t go on the leaderboard</div>' : ''}
     ${twoP ? `<div class="stat"><span class="p1">P1</span> damage bill <b class="bill">£0</b></div><div class="stat"><span class="p2">P2</span> damage bill <b class="bill">£0</b></div><div class="winner">${winner}</div>`
            : `<div class="stat">Damage bill <b class="bill">£0</b></div>`}
-    ${clappyFound ? '<div class="stat">🎬 <b>You shot Clappy!</b></div>' : ''}
+    ${partsLine()}
     <div class="secrets">${Object.entries(SECRETS).map(([k, v]) => `<span class="${found.has(k) ? 'on' : ''}">${found.has(k) ? v : '🔒 ???'}</span>`).join('')}</div><br>
-    <button data-m="again">Play again</button>`, () => location.reload());
+    ${arcadePostBlock()}
+    <button data-m="again">Play again</button>`, m => m.startsWith('post') ? postRun(+m.slice(4)) : location.reload());
     const t0 = performance.now(), bills = [...$('card').querySelectorAll('.bill')], targets = twoP ? [a.score, b.score] : [score];
     const tally = () => {   // tally the damage bills up while the camera tours
       const k = Math.min(1, (performance.now() - t0) / 2500), e = 1 - Math.pow(1 - k, 3);
@@ -2446,6 +2496,138 @@ function end(reason) {
 }
 
 // =====================================================================
+//  ?iso — the level's picture for its Rexy Arcade card: the room after its items have settled, seen from above
+//  at an angle like a model, with the ceiling and the two walls nearest the camera cut away, on a clear background.
+//  &corner=ne|nw|se|sw picks the corner it's seen from (or "iso": { "corner": "sw" } in the level file); &w= &h= size.
+//  When it's done, window.__iso = { img (webp data URL), secrets, name }. Pea Shooter/tools/arcade-cards.mjs drives it.
+// =====================================================================
+async function isoShot() {
+  const P = new URLSearchParams(location.search), W = +P.get('w') || 1280, Hh = +P.get('h') || 800;
+  const corner = P.get('corner') || (level.iso && level.iso.corner) || 'se';
+  const sx = corner.includes('e') ? 1 : -1, sz = corner.includes('s') ? 1 : -1;
+  document.body.classList.add('iso');
+  for (const id of ['overlay', 'hud']) { const e = $(id); if (e) e.style.display = 'none'; }
+  for (let i = 0; i < 240; i++) tick(1 / 60);   // let everything settle
+  const B = BOUNDS, top = (level.iso && level.iso.ceiling) || 2.32, e = 0.06;
+  const cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2;
+  renderer.clippingPlanes = [
+    new THREE.Plane(new THREE.Vector3(0, -1, 0), top),                                   // the ceiling
+    new THREE.Plane(new THREE.Vector3(-sx, 0, 0), sx > 0 ? B.x1 - e : -(B.x0 + e)),      // the near side wall
+    new THREE.Plane(new THREE.Vector3(0, 0, -sz), sz > 0 ? B.z1 - e : -(B.z0 + e)),      // the near end wall
+  ];
+  scene.fog = null; scene.background = null; renderer.setClearColor(0x000000, 0);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+  const dir = new THREE.Vector3(sx, 0.95, sz).normalize(), look = new THREE.Vector3(cx, 0.9, cz);
+  cam.position.copy(look).addScaledVector(dir, 30); cam.lookAt(look); cam.updateMatrixWorld();
+  // fit the room box (floor to the cut) into the picture
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const v = new THREE.Vector3();
+  for (const x of [B.x0, B.x1]) for (const y of [0, top]) for (const z of [B.z0, B.z1]) {
+    v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+  }
+  const pad = 1.04, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, asp = W / Hh;
+  let hw = (x1 - x0) / 2 * pad, hh = (y1 - y0) / 2 * pad;
+  if (hw / hh > asp) hh = hw / asp; else hw = hh * asp;
+  Object.assign(cam, { left: mx - hw, right: mx + hw, top: my + hh, bottom: my - hh }); cam.updateProjectionMatrix();
+  renderer.setPixelRatio(1); renderer.setSize(W, Hh, false);
+  renderer.render(scene, cam);
+  window.__iso = { img: renderer.domElement.toDataURL('image/webp', 0.86), secrets: Object.keys(SECRETS), name: level.name || '' };
+}
+
+// =====================================================================
+//  REXY ARCADE BOARD — only when the game runs inside the arcade page. Each level is its own board
+//  (game id pea-shooter-<level id>). A run posts its £ score, then the secrets that player found in it:
+//  the board counts each player's bonuses found and the ones they were the first ever to find.
+//  ∞ Infinite peas runs never post (scoreCounts()).
+// =====================================================================
+const ARC = { on: false, note: '', Rexy: null, Bonus: null, controls: null, name: null, posted: {}, signedIn: false };
+const arcadeId = () => 'pea-shooter-' + level.id;
+const arcadeOK = () => rp.inArcade && !EDIT && !PARAMS.has('draft') && !RIDE && levelNo() !== 'preview';
+const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function arcadeBridge() {
+  try {
+    ARC.Rexy = await import('../../lib/rexy-leaderboard.js');
+    ARC.Bonus = await import('../../lib/rexy-bonuses.js');
+    ARC.Bonus.use(await ARC.Rexy.init());
+    ARC.controls = ARC.Rexy.CONTROLS;
+    const u = await ARC.Rexy.getUser();
+    const p = u ? await ARC.Rexy.getProfile().catch(() => null) : null;
+    setArcadeAuth(!!u, p && p.display_name);
+    addEventListener('message', e => {   // the arcade says who's signed in, and again when it changes
+      if (e.origin !== location.origin || !e.data || e.data.type !== 'rexy:auth') return;
+      const was = ARC.signedIn; setArcadeAuth(e.data.signedIn, e.data.displayName);
+      if (ARC.signedIn !== was) loadAccountParts();
+    });
+    await loadAccountParts();
+    ARC.on = true;
+  } catch (e) { ARC.on = false; ARC.note = 'The arcade board isn’t reachable right now.'; }
+}
+// signed in: the gun parts are the account's (whichever browser found them); signed out: this browser's
+async function loadAccountParts() {
+  let mine = null;
+  if (ARC.signedIn) try { mine = await ARC.Bonus.getMyParts(); } catch (e) {}
+  const local = (() => { try { return JSON.parse(localStorage.getItem(PARTS_KEY) || '[]'); } catch (e) { return []; } })();
+  ARC.partsDb = ARC.signedIn && mine !== null;   // (null: the database isn't set up for parts yet: use the browser)
+  const keep = ARC.partsDb && partFound ? [partFound] : [];   // collected this run before the answer came back
+  if (keep.length) arcadePart(partFound);
+  partsOwned.clear();
+  for (const n of (ARC.partsDb ? mine : local)) partsOwned.add(n);
+  for (const n of keep) partsOwned.add(n);
+}
+function arcadePart(n) { ARC.Bonus.recordPart(n, arcadeId()).catch(() => {}); }
+function setArcadeAuth(signedIn, name) {
+  ARC.signedIn = !!signedIn; ARC.name = name || null;
+  ARC.note = !signedIn ? 'Sign in at the top of the arcade page to put your score on the board.'
+    : !name ? 'Choose a display name at the top of the arcade page first.' : '';
+  const box = $('card').querySelector('.arcpost'); if (box && state === 'over') box.outerHTML = arcadePostBlock();
+}
+// the kit's device -> the board's control names
+function controlFor(i) {
+  const d = rp.device(i), c = rp.cfg.p[i];
+  const want = d === 'touch' ? 'touchscreen' : d === 'gamepad' ? (c.rexy ? 'rexy_wheels' : 'gamepad') : d === 'keyboard' ? 'keyboard' : 'mouse';
+  return (ARC.controls || []).some(([k]) => k === want) ? want : 'mouse';
+}
+function arcadePostBlock() {
+  if (!arcadeOK() || infinitePeas) return '';
+  if (!ARC.on || ARC.note) return `<div class="arcpost"><div class="postnote">🏆 ${escH(ARC.note || 'Connecting to the arcade board…')}</div></div>`;
+  const rows = active().map(pl => {
+    const i = pl.idx, done = ARC.posted[i], who = twoP ? `<span class="who ${i ? 'p2' : 'p1'}">P${i + 1}</span>` : '';
+    if (done) return `<div class="postrow">${who}<b>${escH(done.name)}</b> · ${money(pl.score)}</div><div class="postnote">${done.html}</div>`;
+    const ctl = controlFor(i);
+    return `<div class="postrow">${who}<input id="pnm${i}" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${i === 0 && ARC.name ? escH(ARC.name) : 'Name'}" aria-label="Name on the board">
+      <select id="pctl${i}" aria-label="What you played with">${ARC.controls.map(([k, l]) => `<option value="${k}"${k === ctl ? ' selected' : ''}>${escH(l)}</option>`).join('')}</select>
+      <button class="seg" data-m="post${i}">Post ${money(pl.score)}</button></div><div class="postnote" id="pnote${i}"></div>`;
+  }).join('');
+  return `<div class="arcpost"><h3>🏆 Put it on the Rexy Arcade board</h3>${rows}
+    <div class="postnote">Each bonus you find counts on the board, and finding one before anyone else wins a 🥇.${twoP ? '' : ' Someone else playing? Put their name in.'}</div></div>`;
+}
+async function postRun(i) {
+  const pl = players[i], btn = $('card').querySelector(`[data-m="post${i}"]`), note = $('pnote' + i);
+  if (!pl || ARC.posted[i] || !btn || btn.disabled) return;
+  const typed = ($('pnm' + i)?.value || '').trim();
+  if (i > 0 && !typed) { note.textContent = 'Put Player 2’s name in first.'; note.className = 'postnote err'; return; }
+  btn.disabled = true; note.className = 'postnote'; note.textContent = 'Posting…';
+  try {
+    const mine = Object.keys(foundBy).filter(k => foundBy[k] === i && SECRETS[k]);
+    const control = $('pctl' + i)?.value || controlFor(i);
+    const r = await ARC.Rexy.submitScore(arcadeId(), control, Math.round(pl.score / 10), {
+      playerName: typed || null,
+      meta: { level: level.id, knocked: knockedCount, of: requiredTotal, players: twoP ? 2 : 1, bonuses: mine },
+    });
+    let b = null; try { b = await ARC.Bonus.recordBonuses(r.id, mine); } catch (e) {}
+    const first = (b && b.first || []).map(k => SECRETS[k]).filter(Boolean), fresh = b ? b.found.length : 0;
+    ARC.posted[i] = { name: r.name || typed || ARC.name || 'You', html:
+      (r.rank ? `On the board at <b>#${r.rank}</b>.` : 'Posted.')
+      + (fresh ? ` ★ ${fresh} new bonus${fresh > 1 ? 'es' : ''} for you.` : '')
+      + (first.length ? `<span class="first">🥇 First player ever to find: ${first.map(escH).join(', ')}!</span>` : '') };
+    try { window.parent.postMessage({ type: 'rexy:gameover', id: arcadeId(), control, score: Math.round(pl.score / 10), rank: r.rank }, location.origin); } catch (e) {}
+    const box = $('card').querySelector('.arcpost'); if (box) box.outerHTML = arcadePostBlock();
+  } catch (e) {
+    btn.disabled = false; note.className = 'postnote err';
+    note.textContent = 'Couldn’t post: ' + (e && e.message || e);
+  }
+}
+
+// =====================================================================
 //  INPUT — every device, remapping and the Controls menu come from the template; this turns its numbers into aiming
 // =====================================================================
 const canTouch = rp.canTouch;
@@ -2454,12 +2636,41 @@ function look(pl, dx, dy) {
   pl.yaw -= dx; pl.pitch -= dy;
   pl.pitch = Math.max(-0.75, Math.min(0.95, pl.pitch));
 }
+// ---------- ❄️ the frozen-pea button ----------
+// It starts on the same buttons as Fire, which keeps the old way: peas (frozen or not) fire in the order they're in
+// the pod. Once a player gives it a button of its own (in Controls, or the one-tap row there), Fire only fires
+// ordinary peas and saves the frozen ones for the frozen-pea button. On a touchscreen it's always its own ❄️ button.
+const FROST_OWN = { pad: 'X', rexy: 1, mouse: 1, keys: ['KeyC', 'Period'] };   // the suggested buttons: pad X (Rexy joystick button 1), middle click, C / .
+function frostOwn(i) {
+  const c = rp.cfg.p[i], d = rp.device(i);
+  if (d === 'touch') return true;
+  if (d === 'gamepad') return c.pads.frost !== c.pads.fire;
+  if (d === 'mouse') return c.mouse.frost !== c.mouse.fire || c.keys.frost !== c.keys.fire;
+  return c.keys.frost !== c.keys.fire;
+}
+function setFrost(i, own) {
+  const c = rp.cfg.p[i];
+  if (own) { c.pads.frost = c.rexy ? FROST_OWN.rexy : FROST_OWN.pad; c.mouse.frost = FROST_OWN.mouse; c.keys.frost = FROST_OWN.keys[i]; }
+  else { c.pads.frost = c.pads.fire; c.mouse.frost = c.mouse.fire; c.keys.frost = c.keys.fire; }
+}
+function frostRow() {
+  const row = i => { const own = frostOwn(i), d = rp.device(i);
+    if (d === 'touch') return `<span>P${i + 1}: its own <b>❄️</b> button</span>`;
+    return `<span>P${i + 1}: <button class="seg sm ${own ? '' : 'on'}" data-a="frost" data-i="${i}" data-v="same">Same as Fire</button><button class="seg sm ${own ? 'on' : ''}" data-a="frost" data-i="${i}" data-v="own">Own button</button></span>`; };
+  return `<div class="keys gfxrow"><b>❄️ Frozen peas:</b> ${row(0)}${rp.twoP ? ' &nbsp; ' + row(1) : ''}
+    <br><small>Same as Fire: frozen peas fire in turn. Own button (pad X, middle click, C): Fire saves them for the frozen-pea button. You can change the button below.</small></div>`;
+}
+// what the Fire button will shoot next
+const nextKind = pl => (pl.frostOwn ? pl.ammo.find(x => x !== 'f') || pl.ammo[0] : pl.ammo[0]);
 function applyInput(inputs) {
   for (const inp of inputs) {
     const pl = players[inp.i]; if (!pl) continue;
     const zk = pl.cam.fov / 70;   // zoomed in: aim slower
     look(pl, inp.aim.x * zk, inp.aim.y * zk);
-    if (inp.pressed.fire) shoot(pl);
+    const own = frostOwn(inp.i);
+    if (own !== pl.frostOwn) { pl.frostOwn = own; renderPod(pl); }
+    if (own) { if (inp.pressed.frost) shoot(pl, 'f'); else if (inp.pressed.fire) shoot(pl, 'n'); }
+    else if (inp.pressed.fire || inp.pressed.frost) shoot(pl);   // same button: frozen peas go in turn
     pl.ads = pl.forceAds || !!inp.held.zoom;
   }
 }
@@ -2486,7 +2697,7 @@ function tick(dt) {
   if (live) {
     updateDoors(dt); room.tick?.(dt);
   }
-  room.always?.(dt); updateClappy(dt); updateDebris(live ? dt : 0);
+  room.always?.(dt); updateParts(dt); updateDebris(live ? dt : 0);
 }
 // own gun hidden and own barrel shown in your own view; the other player's gun shown
 function setView(me) {
@@ -2580,7 +2791,7 @@ const RX = {
   spawn, get items() { return items; }, get level() { return level; },
   secret, award, banner, explode, addDebris, sfx, tone, noise, floatText, get shake() { return shake; }, set shake(v) { shake = v; },
   // effects + helpers rooms can use for their own puzzles
-  dmat, geoShard, geoBall, geoGrain, puff, spark, flash, puddle, shatter, knock, rnd, surfaceAt, inBox, PEA, FROZEN, players, hideClappy, renderPod,
+  dmat, geoShard, geoBall, geoGrain, puff, spark, flash, puddle, shatter, knock, rnd, surfaceAt, inBox, PEA, FROZEN, players, hidePart, renderPod,
   get actor() { return actor; }, set actor(v) { actor = v; }, get state() { return state; },
 };
 const LEVEL_LIST = [{ id: 'kitchen', name: LEVELS[0].name }];
@@ -2590,7 +2801,10 @@ try {
   if (r.ok) for (const l of await r.json()) if (okId(l.id) && l.id !== 'kitchen') LEVEL_LIST.push(l);
 } catch (e) { /* no extra levels */ }
 function levelNo() { const i = LEVEL_LIST.findIndex(l => l.id === level.id); return i < 0 ? 'preview' : i + 1; }   // not in levels/index.json yet: a preview (a function, so a menu drawn early, e.g. when a pad connects, can use it)
-function goLevel(id) { const u = new URL(location.href); if (id === 'kitchen') u.searchParams.delete('level'); else u.searchParams.set('level', id); location.href = u.href; }
+function goLevel(id) {
+  // inside the arcade each level is its own card and board: switch the arcade to it (it reloads us on that level)
+  if (rp.inArcade && !EDIT && !RIDE) { try { window.parent.location.hash = '#game=pea-shooter-' + id; return; } catch (e) {} }
+  const u = new URL(location.href); if (id === 'kitchen') u.searchParams.delete('level'); else u.searchParams.set('level', id); location.href = u.href; }
 let room = ROOMS.kitchen;
 {
   const want = new URLSearchParams(location.search).get('level');
@@ -2623,7 +2837,9 @@ buildPlatforms(level.platforms || []);
 makePlayer(0);
 loadLevel(level);
 if (RIDE && !EDIT) await RIDE.setup?.({ ...RX, camera, renderer, canvas, rp, CT, STEP, level });   // the room and level are built: the add-on adds its riders' bits
+if (ISO) { await isoShot(); throw new Error('iso picture only'); }   // nothing else runs: no menu, no game loop
 menu();
+if (arcadeOK()) arcadeBridge();
 if (PARAMS.has('draft') && !EDIT) {   // playing a draft: a way back to the editor
   const a = document.createElement('a'); a.className = 'drafttag'; a.textContent = '✏️ Playing your draft · back to the editor';
   a.href = '?' + new URLSearchParams({ level: level.id, edit: '' }).toString().replace(/=$/, ''); document.body.appendChild(a);
@@ -2645,8 +2861,8 @@ requestAnimationFrame(frame);
 window.PS = { get state() { return state; }, PEA, FROZEN, TUNE, items: () => items, players,
   aim(y, p, i = 0) { players[i].yaw = y; players[i].pitch = p; }, shoot: (i = 0) => shoot(players[i]), start: m => rp.start(+m || 1), world, ammo: (i = 0) => players[i].ammo, rp,
   get infinite() { return infinitePeas; }, set infinite(v) { infinitePeas = !!v; }, scoreCounts,
-  get clappies() { return clappies; }, get clappyFound() { return clappyFound; }, money: () => players.map(p => p.money),
-  doors, MW, FZ, WINDOW, FEEDER, lamps, found, decals, giveFrozen(n, i = 0) { for (let k = 0; k < n; k++) players[i].ammo.unshift('f'); renderPod(players[i]); },
+  parts, partsOwned, PARTS, get partFound() { return partFound; }, money: () => players.map(p => p.money),
+  doors, MW, FZ, WINDOW, FEEDER, lamps, found, foundBy, decals, arc: ARC, postRun, giveFrozen(n, i = 0) { for (let k = 0; k < n; k++) players[i].ammo.unshift('f'); renderPod(players[i]); },
   setAds(v, i = 0) { players[i].forceAds = v; }, end, get tour() { return tour; }, tourStep(sec) { for (let i = 0; i < sec * 60; i++) tourUpdate(1 / 60); },
   sim(sec) { for (let i = 0; i < sec * 60; i++) { tick(1 / 60); players.forEach(p => p.cool = 0); } } };
 </script>

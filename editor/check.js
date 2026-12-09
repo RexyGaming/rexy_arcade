@@ -37,7 +37,10 @@ MinHeap.prototype.pop = function () {
 
 function analyse(raw) {
   const C = root.RacerCore, R = C.RULES, W = C.buildWorld(raw), L = W.L;
-  const out = { issues: [], coins: [], checkpoints: [], grid: null, line: null, medals: null, stats: {} };
+  const out = { issues: [], coins: [], checkpoints: [], gates: [], grid: null, line: null, medals: null, stats: {} };
+  // Laps are counted off the course itself now, so a League course needs a
+  // road to go round, not a set of gates to pass through.
+  const LEAGUE = L.mode === 'league' && L.roads.length > 0;
   const issue = (level, msg, at) => out.issues.push({ level, msg, at: at || null });
 
   if (!L.roads.length && !L.kerbs.length) {
@@ -135,13 +138,121 @@ function analyse(raw) {
                .sort((a, b2) => b2.len - a.len);
   }
 
+  // Cells a gate's line passes through, so a route can be made to cross it.
+  function gateCells(g) {
+    const n = Math.max(2, Math.ceil(C.gateInfo(g).len / cell));
+    const seen = new Set(), res = [];
+    for (let k = 0; k <= n; k++) {
+      const t = k / n;
+      const x = g[0][0] + (g[1][0] - g[0][0]) * t, y = g[0][1] + (g[1][1] - g[0][1]) * t;
+      for (const q of disc(x, y, cell * 1.2)) if (!seen.has(q)) { seen.add(q); res.push(q); }
+    }
+    return res;
+  }
+  // A League lap: start, every gate in turn, then back over the line. Order
+  // matters here in a way it never does for checkpoints - a lap is a loop, so
+  // the route has to come back to where it set off.
+  // Waypoints spaced round the course's own centreline, finishing back at the
+  // start/finish line. There are no gates to aim at any more, so what has to
+  // be proved is that the whole loop can actually be driven - forcing the
+  // route through points all the way round is what stops a short cut across
+  // the middle of a figure of eight from passing as a lap.
+  function loopWaypoints() {
+    const road = L.roads[0];
+    if (!road || road.p.length < 8) return [];
+    const p = road.p, out = [];
+    const STEPS = 8;
+    for (let k = 1; k < STEPS; k++) {
+      const q = p[Math.floor(p.length * k / STEPS)];
+      out.push({ at: q, cells: disc(q[0], q[1], Math.max(cell * 1.6, 60)) });
+    }
+    if (L.gates.length)
+      out.push({ at: C.gateInfo(L.gates[0]).mid, cells: gateCells(L.gates[0]) });
+    else
+      out.push({ at: L.start, cells: disc(L.start[0], L.start[1], Math.max(cell * 1.6, 60)) });
+    return out;
+  }
+  function lapRoute(pass) {
+    const seeds = disc(L.start[0], L.start[1], Math.max(cell * 1.6, 60)).filter(pass);
+    if (!seeds.length) return { ok: false, why: 'start', reach: null, path: [], len: 0 };
+    const order = loopWaypoints();
+    if (!order.length) return { ok: false, why: 'road', reach: null, path: [], len: 0 };
+    let from = seeds, len = 0, reach = null;
+    const path = [];
+    for (const w of order) {
+      const D = dijkstra(pass, from);
+      if (!reach) reach = D.dist;
+      let best = null;
+      for (const q of w.cells) if (D.dist[q] < (best ? best.d : Infinity)) best = { q, d: D.dist[q] };
+      if (!best) return { ok: false, why: 'gap', at: w.at, reach, path, len };
+      const seg = [];
+      for (let q = best.q; q !== -1; q = D.prev[q]) seg.push(q);
+      for (let k = seg.length - 1; k >= 0; k--) path.push(seg[k]);
+      len += best.d;
+      from = [best.q];
+    }
+    return { ok: true, reach, path, len };
+  }
+
   // ---- start ----
   const sp = W.probe(L.start[0], L.start[1]);
   if (sp.dead) issue('err', 'The start is off the road.', L.start);
   else if (sp.touching) issue('warn', 'Clappy touches something at the start — move it clear of edges and furniture.', L.start);
 
-  if (!L.checkpoints.length)
+  if (!LEAGUE && !L.checkpoints.length)
     issue('warn', 'No checkpoints: the run ends as soon as Clappy reaches the finish, however he got there. Add a few along the route.');
+  if (L.mode === 'league' && !L.gates.length)
+    issue('err', 'A League course needs a start/finish line — place one with the Gate tool. Laps count themselves, but the line is what gets drawn across the track.');
+  if (L.mode === 'league' && L.gates.length > 1)
+    issue('warn', 'Only the first gate is used now, as the start/finish line. Laps are counted off the course itself, so the other ' + (L.gates.length - 1) + ' do nothing — delete them to save confusion.');
+
+  if (LEAGUE) {
+    // Gates are lines, so the two things that can be wrong with one are that it
+    // is not on the road, and that it does not reach right across it.
+    out.gates = L.gates.map(() => 'ok');
+    L.gates.forEach((g, i) => {
+      const gi = C.gateInfo(g), name = i === 0 ? 'The start/finish line' : 'Gate ' + (i + 1);
+      const at = W.roadAt(gi.mid[0], gi.mid[1]);
+      if (W.probe(gi.mid[0], gi.mid[1]).dead) {
+        out.gates[i] = 'off'; issue('err', name + ' is off the road — nobody can cross it.', gi.mid); return;
+      }
+      // can a player stay on the road and drive round an end of it?
+      const run = (p, sx, sy) => { let d = 0; while (d < 600 && !W.probe(p[0] + sx * d, p[1] + sy * d).dead) d += 12; return d; };
+      let ex = (g[1][0] - g[0][0]) / gi.len, ey = (g[1][1] - g[0][1]) / gi.len;
+      const past = Math.max(run(g[1], ex, ey), run(g[0], -ex, -ey));
+      if (past > R.markerR) {
+        out.gates[i] = 'short';
+        issue('warn', name + ' stops ' + Math.round(past) + ' units short of the edge of the road — a player can drive round the end of it and still be on tarmac. Lengthen it, or use Snap to road.', gi.mid);
+      } else if (at && at.w && gi.len > at.w * 2.2) {
+        issue('warn', name + ' reaches a long way out into the grass. That is only untidy, not wrong.', gi.mid);
+      }
+    });
+    const S2 = lapRoute(survive), Cl2 = lapRoute(clean);
+    const lap = Cl2.ok ? Cl2 : S2.ok ? S2 : null;
+    if (!S2.ok && S2.why === 'road')
+      issue('err', 'A League course needs one road drawn right round as a loop.');
+    else if (!S2.ok && S2.why === 'gap')
+      issue('err', 'The lap cannot be driven right round — the course is broken somewhere about here.', S2.at);
+    else if (!Cl2.ok && S2.ok)
+      issue('warn', 'No clean lap: every way round has to leave the road somewhere. In League that is survivable — it just costs a lot of time.');
+    else if (Cl2.ok)
+      issue('ok', 'A clean lap works: ' + Math.round(Cl2.len).toLocaleString() + ' units, ×' + L.laps + ' laps.');
+    if (lap) {
+      out.stats.lapLen = Math.round(lap.len);
+      out.stats.lineLen = Math.round(lap.len * L.laps);
+      out.stats.lineClean = lap === Cl2;
+      const gold = Math.max(5, Math.round(lap.len * L.laps / GOLD_SPEED));
+      out.medals = { gold, silver: Math.round(gold * SILVER_X), bronze: Math.round(gold * BRONZE_X) };
+      const xy = new Float32Array(lap.path.length * 2);
+      lap.path.forEach((q, k) => { xy[2 * k] = cx(q); xy[2 * k + 1] = cy(q); });
+      out.line = xy;
+      const reachL = new Uint8Array(N);
+      const rr2 = Cl2.reach || S2.reach;
+      if (rr2) for (let q = 0; q < N; q++) if (rr2[q] < Infinity) reachL[q] = 1;
+      out.grid = { nx, ny, cell, x0: b.x0, y0: b.y0, st, reach: reachL };
+    }
+    return out;
+  }
 
   const S = route(survive), Cl = route(clean);
   out.checkpoints = L.checkpoints.map(() => 'ok');
