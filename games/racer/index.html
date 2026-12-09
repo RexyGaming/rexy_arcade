@@ -105,14 +105,14 @@
     letter-spacing:.1em; text-transform:uppercase; color:#5d6b7a; cursor:pointer; margin-bottom:10px}
   .hidden{display:none !important}
   .carpick{margin:12px 0 4px}
-  .carpick .cargrid{display:grid; grid-template-columns:repeat(4,1fr); gap:9px; margin:8px 0 10px}
+  .carpick .cargrid{display:grid; grid-template-columns:repeat(4,1fr); gap:13px 9px; margin:8px 0 14px}
   .carpick .car{padding:0; border:2px solid transparent; border-radius:50%; background:none;
-    cursor:pointer; line-height:0; opacity:.8; transition:opacity .12s, transform .12s}
+    cursor:pointer; line-height:0; opacity:1; transition:opacity .12s, transform .12s}
   .carpick .car img{width:100%; display:block; border-radius:50%; image-rendering:pixelated}
   .carpick .car.iso{border-radius:12px}
   .carpick .car.iso img{border-radius:10px}
   .carpick .car.iso.on{box-shadow:0 0 0 3px rgba(79,143,203,.28)}
-  .carpick .car:hover{opacity:.9; transform:scale(1.06)}
+  .carpick .car:hover{transform:scale(1.06)}
   .carpick .car.on{opacity:1; border-color:#4f8fcb; box-shadow:0 0 0 3px rgba(79,143,203,.28); transform:scale(1.06)}
   /* A car nobody has unlocked yet is greyed out behind a padlock: enough of it
      shows through to be a clue, not enough to be the car. */
@@ -154,14 +154,19 @@
   .whorow .who.p1.on{border-color:#d7342c; background:rgba(215,52,44,.10)}
   .whorow .who.p2.on{border-color:#4f8fcb; background:rgba(79,143,203,.10)}
   .carpick .car{position:relative}
-  .carpick .car .pnum{position:absolute; left:50%; bottom:-3px; transform:translateX(-50%);
-                       font-style:normal; font-weight:800; font-size:10px; letter-spacing:.4px;
-                       padding:1px 6px; border-radius:99px; color:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3);
+  /* The tile sets line-height:0 so the car art has no gap under it. The name
+     tag is text and needs a line of its own, or it collapses to a sliver. */
+  .carpick .car .pnum{position:absolute; left:50%; bottom:-7px; transform:translateX(-50%);
+                       font-style:normal; font-weight:800; font-size:10.5px; letter-spacing:.4px;
+                       line-height:15px; padding:0 7px; border-radius:99px; color:#fff;
+                       box-shadow:0 1px 3px rgba(0,0,0,.35);
                        max-width:92%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .carpick .car .pnum.p1{background:#d7342c}
   .carpick .car .pnum.p2{background:#4f8fcb}
-  .carpick .car.taken{opacity:.42; cursor:not-allowed}
-  .carpick .car.taken:hover{transform:none; opacity:.42}
+  /* The other player is holding this one. Its own name tag says so, so it only
+     needs stepping back a little, not putting behind frosted glass. */
+  .carpick .car.taken{opacity:.72; cursor:not-allowed}
+  .carpick .car.taken:hover{transform:none; opacity:.72}
   .ghostpick{margin:10px 0 4px}
   .ghostpick .pickhead{font-size:12px; letter-spacing:.6px; text-transform:uppercase;
                         color:#5d6b7a; text-align:center; margin-bottom:6px}
@@ -572,7 +577,7 @@ function mkState(i){ return {
   // are carrying so a slide can keep going, and how far the control grid has
   // turned away from square
   slip:0, kx:0, ky:0, frame:0,
-  lap:1, s:null, s0:0, prog:0, lapFlash:0,
+  lap:1, s:null, s0:0, prog:0, drift:0, lapFlash:0,
   // ghosts: this run's own recording, and where on the raced ghost's line this
   // player was last matched (so the gap search only ever looks nearby)
   rec:null, gi:0, gap:null,
@@ -697,7 +702,10 @@ const pName  = i => (pNames[i]||'').trim();
 const pShort = i => pName(i) || ('P'+(i+1));
 function setCar(i, id){
   if(!carFree(id)) return false;            // locked, or no such car
-  if(carIds[1-i]===id) return false;        // taken by the other player
+  // Two players have to drive different cars. One player is not two players:
+  // whatever is sitting in player two's slot from last time is nobody's, and
+  // refusing it here is what made a car on the grid simply not respond.
+  if(setupFor>1 && carIds[1-i]===id) return false;   // taken by the other player
   carIds[i]=id; store.set(i ? 'rexyCar2' : 'rexyCar', id);
   return true;
 }
@@ -1779,6 +1787,12 @@ function leagueMenuCard(){
 function showSetup(nPlayers){
   setupFor=nPlayers;
   setupWho=0;
+  // In a one-player race the two slots are free to hold the same car, so the
+  // second player needs one of their own again before a two-player race.
+  if(nPlayers>1 && carIds[0]===carIds[1]){
+    const free=carsOpen().find(c=>c.id!==carIds[0]);
+    carIds[1]=free?free.id:''; store.set('rexyCar2', carIds[1]);
+  }
   rp.showCard(setupCard(), onSetup);
   wireSetup();
 }
@@ -2334,10 +2348,12 @@ function leagueHazards(dt, now){
 // grass between two branches - simply stops earning progress until it is back.
 // ============================================================
 let PATH=null;
-// Segments either side of the last known position. It only has to cover the
-// furthest a car can travel in one frame; the jump guard below is what
-// actually keeps a car honest, so there is nothing to gain by widening it.
-const PATH_WIN=60;
+// How far either side of the last known position the projection looks, in
+// course units. It only has to cover the furthest a car can have travelled
+// since it was last placed - which is one frame while it is on the road, and
+// the whole of an excursion while it is not. The jump guard below is what
+// actually keeps a car honest.
+const PATH_WIN=1800;
 function buildPath(){
   PATH=null;
   const r = TRACK.roads && TRACK.roads[0];
@@ -2358,17 +2374,24 @@ function buildPath(){
     seg[i]=Math.hypot(pts[j*2]-pts[i*2], pts[j*2+1]-pts[i*2+1]);
     cum[i+1]=cum[i]+seg[i];
   }
-  PATH={pts, seg, cum, n, total:cum[n], w:r.w};
+  // How far the projection may ever reach. A quarter of the loop: far enough
+  // to follow any car that has slid off and rejoined, and nowhere near far
+  // enough to reach the other branch of a crossing, where two stretches of
+  // road meet on the ground but are half a lap apart round the loop. The jump
+  // guard below is the real check - a car is only ever credited with ground it
+  // has actually covered - and this is the backstop behind it.
+  PATH={pts, seg, cum, n, total:cum[n], w:r.w, safe:cum[n]*0.25};
 }
 // Nearest point on the loop to (px,py), as an arc length. `near` is the arc
 // length it was last found at; pass null to search the whole loop (only ever
 // done once, when a car is put on the grid).
-function pathAt(px, py, near){
+function pathAt(px, py, near, span){
   const P=PATH; if(!P) return null;
   let lo=0, hi=P.n-1;
   if(near!=null){
     const c=segIndexAt(near);
-    lo=c-PATH_WIN; hi=c+PATH_WIN;
+    const w=Math.min(P.n>>1, Math.ceil((span==null?PATH_WIN:span) * P.n / P.total) + 2);
+    lo=c-w; hi=c+w;
   }
   let bi=0, bt=0, bd=Infinity;
   for(let k=lo;k<=hi;k++){
@@ -2406,7 +2429,7 @@ function pathPoint(s){
 // Put a car on the loop. Called once when it is placed on the grid, from the
 // whole loop, because at that point there is no previous position to trust.
 function startProgress(p){
-  p.s=null; p.prog=0; p.lap=1;
+  p.s=null; p.prog=0; p.lap=1; p.drift=0;
   if(!PATH) return;
   const at=pathAt(p.px, p.py, null);
   if(at){ p.s=at.s; p.s0=at.s; }
@@ -2420,29 +2443,52 @@ function progReach(){ return PATH.w*0.5 + (TRACK.edgePad||CFG.edgePad) + CFG.mar
 // crossover it is on, so a bridge can be painted over it.
 function trackPath(o){
   if(!PATH || o.s==null) return null;
-  const at=pathAt(o.px, o.py, o.s);
+  o.drift=(o.drift||0)+Math.hypot(o.px-o.ppx, o.py-o.ppy);
+  const span=progSpan(o.drift);
+  const at=pathAt(o.px, o.py, o.s, span);
   if(!at || at.d > progReach()) return null;    // off the course
   const d=arcDelta(o.s, at.s);
-  const moved=Math.hypot(o.px-o.ppx, o.py-o.ppy);
-  if(Math.abs(d) > moved*1.5 + 60) return null; // not somewhere it could have driven to
-  o.s=at.s;
+  if(Math.abs(d) > span) return null;           // not somewhere it could have driven to
+  o.s=at.s; o.drift=0;
   return d;
 }
+// How far a car may be credited with, given how far it has actually driven
+// since it was last found on the course. A car cannot gain more of the course
+// than it has covered: where a figure-eight doubles back on itself the two
+// branches are a touch apart on the ground and half a lap apart round the
+// loop, so without this a car cutting across the middle would be handed the
+// distance between them. Arc length can run a little ahead of the straight
+// line on a tight corner, hence the margin. The cap is far short of the gap
+// between two branches at a crossing, so cutting one is never on.
+const progSpan = drift => Math.min(PATH.safe, drift*1.5 + 60);
 function updateProgress(p){
   if(!PATH || p.s==null) return;
-  const at=pathAt(p.px, p.py, p.s);
-  if(!at || at.d > progReach()) return;      // off the course: earn nothing
-  // A car cannot gain more of the course than it has actually driven. Where a
-  // figure-eight doubles back on itself the two branches can be closer round
-  // the loop than a search window is wide, so without this a car cutting
-  // across the middle would land on the far branch and be handed the distance
-  // between them. Arc length can run a little ahead of the straight line on a
-  // tight corner, hence the margin - but nothing like a branch apart.
+  // Off the road a car earns nothing, but it is still going somewhere, and
+  // the search has to be able to find it when it comes back on. Without this
+  // the window stayed pinned to the last good fix: spin onto the grass, rejoin
+  // a few car lengths up the road, and the car was never seen again until the
+  // next time round - a whole lap of progress gone, which is why the board
+  // called the final lap and then asked for another two.
+  p.drift += Math.hypot(p.px-p.ppx, p.py-p.ppy);
+  const span=progSpan(p.drift);
+  const at=pathAt(p.px, p.py, p.s, span);
+  if(!at || at.d > progReach()){
+    // Lost: off the road, or further from the last fix than it can have
+    // driven. Once an excursion is longer than the search can ever reach,
+    // take a fresh fix off the whole course and credit nothing for it. A car
+    // that spins into the scenery should lose the ground it did not drive,
+    // not the rest of the race.
+    if(p.drift > PATH.safe){
+      const fix=pathAt(p.px, p.py, null);
+      if(fix && fix.d <= progReach()){ p.s=fix.s; p.drift=0; }
+    }
+    return;
+  }
   const d=arcDelta(p.s, at.s);
-  const moved=Math.hypot(p.px-p.ppx, p.py-p.ppy);
-  if(Math.abs(d) > moved*1.5 + 60) return;   // not somewhere it could have driven to
+  if(Math.abs(d) > span) return;             // not somewhere it could have driven to
   p.prog += d;
   p.s = at.s;
+  p.drift = 0;
   const want=Math.floor(p.prog/PATH.total)+1;
   if(want>p.lap && want<=TRACK.laps){ p.lap=want; p.lapFlash=LAP_FLASH; play('medal',0.5); }
   else if(want<p.lap && want>=1) p.lap=want;  // they reversed back over the line

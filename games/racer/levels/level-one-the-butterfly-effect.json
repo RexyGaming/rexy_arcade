@@ -18,9 +18,9 @@
   "coinR": 55,
   "coinBonus": 0.5,
   "edgePad": 50,
-  "gold": 123,
-  "silver": 186,
-  "bronze": 246,
+  "gold": 45,
+  "silver": 60,
+  "bronze": 90,
   "mode": "league",
   "laps": 3,
   "roads": [
