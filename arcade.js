@@ -483,7 +483,7 @@ async function loadBoard() {
       el.boardBody.innerHTML = rows.map((r, i) => `
         <tr class="${r.user_id === meId ? "me " : ""}${canChallenge(g) ? "pickable" : ""}" data-i="${i}">
           <td class="rank">${r.rank}</td>
-          <td>${esc(r.display_name)}</td>
+          <td>${esc(r.display_name)}${rowActs(g, i)}</td>
           <td class="num" style="text-align:right">${esc(formatScore(activeGame, r.score))}</td>${bCells(r)}
           <td><span class="tag">${esc(Rexy.controlLabel(r.control))}</span></td>
         </tr>`).join("");
@@ -552,7 +552,9 @@ async function drawStory() {
       + `<span class="when">${esc(ago(e.at))}</span>`
       + `<span class="what">${what}<span class="tag">${esc(Rexy.controlLabel(e.control))}</span></span>`
       + (canChallenge(game)
-          ? `<button class="watch" data-run="${e.run_id}">\u{1F441} Watch</button>`
+          ? `<button class="watch" data-run="${e.run_id}"`
+            + (e.rival_run_id ? ` data-rival="${e.rival_run_id}" data-rivalname="${esc(e.rival || "")}"` : "")
+            + `>${ACT_WATCH} Watch</button>`
           : `<span></span>`)
       + `</div>`;
   }).join("");
@@ -562,21 +564,48 @@ async function drawStory() {
 el.storyBody.addEventListener("click", async (ev) => {
   const b = ev.target.closest(".watch");
   if (!b || b.disabled) return;
-  const id = +b.dataset.run, game = activeGame;
+  const id = +b.dataset.run, rival = +b.dataset.rival || 0, game = activeGame;
+  const label = `${ACT_WATCH} Watch`;
   b.disabled = true; b.textContent = "…";
-  let got = null;
-  try { got = await Rexy.getRunGhostById(id); }
-  catch (e) { b.textContent = "\u{1F441} Watch"; b.disabled = false; boardSay(humanError(e), true); return; }
+  let got = null, other = null;
+  try {
+    // A line of the story is a race: the lap that did it, and the lap it was
+    // done to. Fetch both and the game can run them against each other on one
+    // clock, which is the thing actually worth watching.
+    [got, other] = await Promise.all([
+      Rexy.getRunGhostById(id),
+      rival ? Rexy.getRunGhostById(rival).catch(() => null) : null,
+    ]);
+  }
+  catch (e) { b.textContent = label; b.disabled = false; boardSay(humanError(e), true); return; }
   if (game !== activeGame) return;
-  b.textContent = "\u{1F441} Watch"; b.disabled = false;
+  b.textContent = label; b.disabled = false;
   if (!got) { boardSay("No lap was kept with that time \u2014 there is nothing to watch.", true); return; }
   const who = got.run.player_name || "that lap";
-  postToGame({ type: "rexy:spectate", id: game.id, ghost: got.ghost, name: who });
-  boardSay(`Watching the lap that did it \u2014 move the frame with your wheels, zoom with the triggers.`);
+  postToGame({ type: "rexy:spectate", id: game.id, ghost: got.ghost, name: who,
+               ghost2: other ? other.ghost : null,
+               name2: other ? (b.dataset.rivalname || other.run.player_name || "") : "" });
+  boardSay(other
+    ? `Watching both laps \u2014 V to follow the other car, E to explore the map.`
+    : `Watching the lap that did it \u2014 E to explore the map, Esc to stop.`);
 });
 el.story.addEventListener("toggle", () => {
   if (el.story.open && storyFor !== activeGame?.id + "|" + filterControl) drawStory();
 });
+
+// Two things you can do with somebody else's time, offered on the row itself
+// rather than hidden behind opening it: take them on, or watch how they did
+// it. Only on games whose runs carry the lap - a score with no recording
+// behind it has nothing to challenge and nothing to watch.
+const ACT_CHALLENGE = "\u{1F4AA}";      // flexed arm: arm-wrestle them for it
+const ACT_WATCH     = "\u{1F4FA}";      // television: sit and watch the lap
+function rowActs(g, i) {
+  if (!canChallenge(g)) return "";
+  return `<span class="rowacts">`
+    + `<button class="ract" data-act="chal" data-i="${i}" title="Challenge this lap">${ACT_CHALLENGE}</button>`
+    + `<button class="ract" data-act="spec" data-i="${i}" title="Watch this lap">${ACT_WATCH}</button>`
+    + `</span>`;
+}
 
 // ---------- challenge: race the lap behind a time ----------
 // A Rexy Racer League run posts its own recording with its score, so a time on
@@ -627,7 +656,29 @@ async function pickRow(tr) {
     closeChallenge();
   };
 }
-el.boardBody.addEventListener("click", (e) => {
+el.boardBody.addEventListener("click", async (e) => {
+  const act = e.target.closest(".ract");
+  if (act) {
+    e.stopPropagation();
+    const row = boardRows[+act.dataset.i], game = activeGame;
+    if (!row) return;
+    const was = act.textContent;
+    act.disabled = true; act.textContent = "\u2026";
+    let got = null;
+    try { got = await Rexy.getRunGhost(game.id, row); }
+    catch (err) { boardSay(humanError(err), true); }
+    act.textContent = was; act.disabled = false;
+    if (game !== activeGame) return;
+    if (!got) { boardSay("No lap was kept with this time — there is nothing to race.", true); return; }
+    if (act.dataset.act === "chal") {
+      postToGame({ type: "rexy:challenge", id: game.id, ghost: got.ghost, name: row.display_name });
+      boardSay(`Challenging ${row.display_name} — start a race and you are on their lap.`);
+    } else {
+      postToGame({ type: "rexy:spectate", id: game.id, ghost: got.ghost, name: row.display_name });
+      boardSay(`Watching ${row.display_name}'s lap — E to explore the map, Esc to stop.`);
+    }
+    return;
+  }
   if (e.target.closest("button")) return;
   const tr = e.target.closest("tr[data-i]");
   if (tr && canChallenge(activeGame)) pickRow(tr);

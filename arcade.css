@@ -389,3 +389,14 @@
 .storyBody .watch:hover{background:rgba(255,255,255,.13)}
 .storyBody .watch[disabled]{opacity:.35; cursor:default}
 .storyBody .none{color:rgba(255,255,255,.45); font-size:12.5px; padding:4px 2px}
+
+/* ---------- take them on, or watch them ---------- */
+/* On the row itself: a score worth beating should not need opening first. */
+.rowacts{display:inline-flex; gap:3px; margin-left:7px; vertical-align:middle}
+.rowacts .ract{border:0; background:none; cursor:pointer; padding:1px 3px; border-radius:6px;
+  font-size:13px; line-height:1; opacity:.45; transition:opacity .12s, transform .12s, background .12s}
+tr:hover .rowacts .ract{opacity:.85}
+.rowacts .ract:hover{opacity:1; transform:scale(1.18); background:rgba(255,255,255,.1)}
+.rowacts .ract:disabled{opacity:.3; cursor:default; transform:none}
+/* A touch screen has no hover to reveal them, so there they are simply there. */
+@media (hover:none){ .rowacts .ract{opacity:.8} }
