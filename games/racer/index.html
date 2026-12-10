@@ -171,6 +171,9 @@
   .ghostpick .pickhead{font-size:12px; letter-spacing:.6px; text-transform:uppercase;
                         color:#5d6b7a; text-align:center; margin-bottom:6px}
   .ghostpick .ghostrow{display:flex; flex-direction:column; gap:6px}
+.ghostpick .ghostwipe{margin-top:7px; display:flex; justify-content:center}
+.ghostpick .ghostwipe .seg{font-size:11.5px; opacity:.72}
+.ghostpick .ghostwipe .seg:hover{opacity:1}
   .ghostpick .seg{display:flex; justify-content:space-between; align-items:baseline; gap:10px; width:100%}
   .ghostpick .seg small{opacity:.65; font-size:11.5px; font-weight:600}
   .unposted{margin:10px 0 2px; padding:8px 10px; border-radius:8px; text-align:center;
@@ -303,6 +306,319 @@ function sfxBump(k){
   clack(t, 420, 0.07, 0.12+0.16*k);
   clack(t+0.02, 190, 0.1, 0.1+0.14*k);
 }
+// ---------- the engine ----------
+// Clappy claps. A car does not: it makes a noise all the time it is running,
+// and what that noise is doing tells you as much as the HUD does. This is a
+// real engine recording, looped, with the speed on its playback rate - the
+// same thing a car does, which is why a synthesised one sounded like a
+// hairdryer. One voice per player, panned apart in a two-player race.
+//
+// Two numbers drive it, both measured in applyMove:
+//   revs - how hard the hand is driving, against the gold pace for the course
+//   slip - how much of that the road is NOT taking: grass, ice, a barrier.
+//          Wheels turning faster than the car is going, so the note goes up.
+const SFX_DIR='../../sounds/';
+// The arcade's own clicks, shared with the shell so the whole machine sounds
+// like one thing. League only for now: classic Rexy Racer is Clappy's and
+// nothing of his changes without being asked.
+// Brought in from loadSfx, not from here: which mode this is depends on the
+// level, and the level has not loaded yet while this file is being read.
+let UI=null;
+const uiSnd = k => { if(UI) UI.play(k); };
+// What a thing does decides its sound: a car you are moving onto is a select,
+// a car behind a padlock is locked, Go is the one that starts the race.
+document.addEventListener('pointerdown', e=>{
+  if(!IS_LEAGUE) return;
+  const t=e.target.closest && e.target.closest('#card .car, #card [data-m], #overlay [data-m]');
+  if(!t) return;
+  const m=t.dataset.m;
+  uiSnd(t.classList.contains('locked') ? 'locked'
+      : t.classList.contains('car')    ? 'select'
+      : (m==='go'||m==='r'||m==='restart') ? 'confirm'
+      : 'click');
+}, true);
+const BUF={};                       // decoded one-shots, by name
+let ENGBUF=null;                    // the engine, cut and crossfaded into a loop
+let ENG=null;
+// Cut the flattest stretch out of the recording and crossfade its own tail
+// over its head, so the loop has no seam in it to tick once a second.
+function loopify(c, a, from, to, fade){
+  const sr=a.sampleRate, n=Math.round((to-from)*sr), f=Math.min(Math.round(fade*sr), n>>2);
+  const out=c.createBuffer(a.numberOfChannels, n-f, sr);
+  for(let ch=0; ch<a.numberOfChannels; ch++){
+    const src=a.getChannelData(ch), dst=out.getChannelData(ch), s0=Math.round(from*sr);
+    for(let i=0;i<n-f;i++) dst[i]=src[s0+i];
+    for(let i=0;i<f;i++){ const k=i/f; dst[i]=dst[i]*k + src[s0+n-f+i]*(1-k); }
+  }
+  return out;
+}
+async function loadSfx(){
+  import('../../lib/rexy-ui-sound.js')
+    .then(m=>{ m.setBase(SFX_DIR); m.warm(); UI=m; }).catch(()=>{});
+  const c=ac(); if(!c) return;
+  const get = async u => c.decodeAudioData(await (await fetch(SFX_DIR+u)).arrayBuffer());
+  const one = (k,u) => get(u).then(b=>{ BUF[k]=b; }).catch(()=>{});
+  const jobs=[
+    get('engine.mp3').then(b=>{ ENGBUF=loopify(c, b, 2.35, 3.25, 0.08); }).catch(()=>{}),
+    one('crash1','crash-1.mp3'), one('crash2','crash-2.mp3'),
+    one('crash3','crash-3.mp3'), one('crash4','crash-4.mp3'),
+  ];
+  await Promise.all(jobs);
+}
+// The four crashes are from four different libraries and are nowhere near each
+// other in level, so each is brought to roughly the same weight - otherwise
+// picking one at random is picking how loud the next shunt will be.
+const CRASH=[['crash1',0.55],['crash2',1.00],['crash3',1.00],['crash4',0.70]];
+let lastCrash=-1;
+function sfxCrash(k){
+  const c=ac(); if(!c||!soundOn) return;
+  let n=Math.floor(Math.random()*CRASH.length);
+  if(n===lastCrash) n=(n+1)%CRASH.length;      // never the same one twice running
+  lastCrash=n;
+  const b=BUF[CRASH[n][0]]; if(!b) return;
+  const src=c.createBufferSource(); src.buffer=b;
+  const g=c.createGain(); g.gain.value=CRASH[n][1]*(0.35+0.45*k);
+  src.connect(g); g.connect(c.destination);
+  src.start(c.currentTime);
+}
+function engineVoice(c, pan){
+  if(!ENGBUF) return null;
+  const src=c.createBufferSource();
+  src.buffer=ENGBUF; src.loop=true;
+  const out=c.createGain(); out.gain.value=0;
+  src.connect(out);
+  let tail=out;
+  if(c.createStereoPanner){ const pn=c.createStereoPanner(); pn.pan.value=pan; out.connect(pn); tail=pn; }
+  tail.connect(c.destination);
+  src.start(c.currentTime);
+  return {src,out,gear:0,rev:0,sel:0,since:9,duck:0,dbg:{road:0,gear:1,slip:0,rate:1}};
+}
+// Flat out, in course units a second: three laps at the gold time. Every level
+// is scaled to its own course this way, so a long course does not sound like a
+// car stuck in second and a short one does not sound permanently over-revved.
+function engineRef(){
+  if(PATH && TRACK && TRACK.gold>0) return PATH.total*(TRACK.laps||1)/TRACK.gold;
+  return 1400;
+}
+function engineStart(n){
+  engineStop();
+  if(!IS_LEAGUE || !soundOn || !ENGBUF) return;
+  const c=ac(); if(!c) return;
+  const two=n>1;
+  ENG={ fast:engineRef(), v:[] };
+  for(let i=0;i<n;i++) ENG.v[i]=engineVoice(c, two ? (i?0.45:-0.45) : 0);
+}
+function engineStop(){
+  if(!ENG) return;
+  const c=AC;
+  for(const v of ENG.v){
+    if(!v) continue;
+    try{
+      if(c){ v.out.gain.cancelScheduledValues(c.currentTime);
+             v.out.gain.setTargetAtTime(0, c.currentTime, 0.03); }
+      v.src.stop(c ? c.currentTime+0.2 : 0);
+    }catch(e){}
+  }
+  ENG=null;
+}
+// Quiet while the pause card is up, without tearing the engine down: the race
+// is still there and so is the car.
+function engineIdle(){
+  const c=AC; if(!ENG||!c) return;
+  for(const v of ENG.v) if(v) v.out.gain.setTargetAtTime(0, c.currentTime, 0.04);
+}
+// ---------- the gearbox ----------
+// Six gears. The note climbs through a gear and drops back as the next one
+// comes in, which is the sound of a car getting on with it.
+//
+// The gearing is not invented: it is measured off Rob's own laps. Seven
+// recorded runs of the Butterfly, 5,896 samples of how fast he actually goes,
+// and the gears come out spaced at a constant ratio of about 1.4 across that
+// range - which is what a real box does, and why most of a lap is spent in
+// fourth and fifth with the low gears flashing past on the way out of a
+// corner. First gear's bottom is held in road widths a second rather than
+// course units, so a course drawn at a different scale gets the same gearing
+// without being told.
+const GEAR_BOT1=1.14, GEAR_RATIO=1.40, GEARS=6;
+// The note IS the revs, and the revs are the road speed divided by the gear -
+// which is all a gearbox is. GEAR_K is where the note sits at the bottom of
+// whichever gear it is in, so every gear sweeps the same way: up by the gap
+// between gears, about half an octave, and back down when the next one comes
+// in. Doing it by ratio rather than as a sweep from a floor to a ceiling is
+// what makes an upshift sound like an upshift instead of the engine stalling.
+const ENG_IDLE=0.60, GEAR_K=0.80, GEAR_MIN=0.62, GEAR_MAX=1.70, ENG_SLIP=0.40;
+// And then the gear is chosen off the revs too, not off the speed: change up
+// at the redline, change down when it bogs. That is both what a driver does
+// and, as it happens, the thing that stops the box flapping - after a change
+// up the note lands at REDLINE/1.4, which is well clear of DROP, and after a
+// change down at DROP*1.4, well clear of REDLINE. It cannot chatter between
+// two gears without the car genuinely changing speed. Choosing off the speed
+// instead needed two different smoothings and still flapped between fifth and
+// sixth twenty times a lap, because that is exactly where his speed sits.
+const GEAR_REDLINE=1.26, GEAR_DROP=0.62, GEAR_HOLD=0.28;
+// The revs get a light smoothing. A hand on a wheel does not push smoothly -
+// it shoves, repositions, shoves again - so the bare frame-to-frame speed
+// swings from nothing to everything and back inside a single gear, and an
+// engine driven straight off it warbles. A fifth of a second is enough to
+// make it a note and still short enough to answer the hand.
+const REV_TAU=0.20, SEL_TAU=0.60;
+function engineFrame(p, dt){
+  const v=ENG && ENG.v[p.i]; if(!v) return;
+  const c=AC; if(!c||dt<=0) return;
+  const t=c.currentTime, ease=0.055;
+  if(!soundOn){ v.out.gain.setTargetAtTime(0, t, 0.05); p.want=0; p.got=0; return; }
+  const want=p.want||0, got=p.got||0;
+  // The road speed is what the gearbox listens to: the hand can ask for all it
+  // likes, the gear follows the car.
+  const road=got/dt;
+  v.rev += (road - v.rev) * (1-Math.exp(-dt/REV_TAU));
+  v.sel += (road - v.sel) * (1-Math.exp(-dt/SEL_TAU));
+  v.since += dt;
+  // what this gear's bottom is worth on the road, and so what the revs are
+  const bot = g => GEAR_BOT1 * (PATH?PATH.w:375) * Math.pow(GEAR_RATIO, g);
+  const revsAt = g => GEAR_K * v.rev / bot(g);
+  if(v.since>=GEAR_HOLD){
+    const sel = g => GEAR_K * v.sel / bot(g);           // the box's own, heavier view
+    if(v.gear<GEARS-1 && sel(v.gear)>GEAR_REDLINE){
+      v.gear++; v.since=0; v.duck=0.085;                // up, on the limiter
+    } else if(v.gear>0 && sel(v.gear)<GEAR_DROP){
+      v.gear--; v.since=0; v.duck=0.05;                 // down, it was bogging
+    }
+  }
+  // Squashed onto 0..1 with a soft knee rather than clipped: gold pace sits
+  // around two thirds of the way up with room above it, so a quick lap still
+  // has somewhere to go and a wheel held hard over does not just sit on the
+  // stop making one flat note.
+  const asked=(want/dt)/ENG.fast;        // how hard the hand is pushing
+  const open=Math.max(0, 1-Math.exp(-asked));
+  // wheels turning faster than the car is going: grass, ice, a barrier
+  const slip=want>2 ? Math.max(0, Math.min(1, (want-got)/want)) : 0;
+  // On the grass it is the same engine, higher: nothing is taking the drive,
+  // so the revs run away with it. Slip is deliberately kept out of the gear
+  // choice above - wheelspin flares the revs, it does not change gear.
+  let rate = revsAt(v.gear) * (1 + slip*ENG_SLIP);
+  rate = Math.max(GEAR_MIN, Math.min(GEAR_MAX, rate));
+  if(v.rev < 60 && slip<0.05) rate = ENG_IDLE;            // sitting still
+  v.duck=Math.max(0, v.duck-dt);
+  const d=v.dbg; d.road=road; d.gear=v.gear+1; d.slip=slip; d.rate=rate;
+  v.src.playbackRate.setTargetAtTime(rate, t, ease);
+  v.out.gain.setTargetAtTime((0.085 + open*0.145) * (v.duck>0 ? 0.35 : 1),
+                             t, v.duck>0 ? 0.012 : ease);
+  p.want=0; p.got=0;
+}
+// The rest of Clappy's voice. The clips in snd.json are his: the film-slate
+// callouts on the lights, the fanfare over the line, the one at the end. They
+// are right for a time trial on his set and wrong for a motor race, so League
+// gets its own, synthesised the same way as the engine - the clips stay exactly
+// as they are for classic Rexy Racer.
+function tone(at, f0, f1, len, gain, type){
+  const c=ac(); if(!c) return;
+  const o=c.createOscillator(), g=c.createGain();
+  o.type=type||'square';
+  o.frequency.setValueAtTime(f0, at);
+  if(f1 && f1!==f0) o.frequency.exponentialRampToValueAtTime(f1, at+len);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at+0.012);
+  g.gain.setValueAtTime(gain, at+len*0.72);
+  g.gain.exponentialRampToValueAtTime(0.0001, at+len);
+  o.connect(g); g.connect(c.destination);
+  o.start(at); o.stop(at+len+0.03);
+}
+// The lights: two on the way down, then away. Lower, lower, up and gone.
+function sfxLights(stage){
+  if(!soundOn) return; const c=ac(); if(!c) return;
+  const t=c.currentTime;
+  if(stage<2){ tone(t, 660, 660, 0.20, 0.16); return; }
+  tone(t,      1050, 1050, 0.34, 0.18);
+  tone(t+0.02,  525,  525, 0.34, 0.10, 'sawtooth');
+}
+// Over the line, one lap gone: a quick blip, not a two-and-a-half-second
+// fanfare every time round.
+function sfxLap(last){
+  if(!soundOn) return; const c=ac(); if(!c) return;
+  const t=c.currentTime;
+  tone(t,      880, 880, 0.10, 0.13);
+  tone(t+0.10, last?1320:1175, last?1320:1175, last?0.22:0.12, 0.13);
+}
+// The flag. Three notes up for a gold, two for a medal, one flat one for none.
+function sfxResult(kind){
+  if(!soundOn) return; const c=ac(); if(!c) return;
+  const t=c.currentTime, v=0.15;
+  if(kind==='gold'){
+    tone(t,      784, 784, 0.14, v); tone(t+0.14, 988, 988, 0.14, v);
+    tone(t+0.28,1175,1175, 0.16, v); tone(t+0.44,1568,1568, 0.52, v);
+    tone(t+0.44, 784, 784, 0.52, v*0.6, 'sawtooth');
+  } else if(kind){
+    tone(t,      659, 659, 0.15, v); tone(t+0.15, 988, 988, 0.40, v);
+    tone(t+0.15, 494, 494, 0.40, v*0.6, 'sawtooth');
+  } else {
+    tone(t,      392, 392, 0.18, v*0.8); tone(t+0.18, 330, 330, 0.38, v*0.8);
+  }
+}
+// A hit you feel through the seat. Rubber is dull and low and takes its time;
+// anything that does not give is shorter, higher and has a crack in it.
+function sfxThump(k, rubber){
+  if(!soundOn) return;
+  const c=ac(); if(!c) return;
+  const t=c.currentTime, o=c.createOscillator(), g=c.createGain();
+  o.type='sine';
+  const f0=rubber?96:150, f1=rubber?40:54, len=rubber?0.30:0.19;
+  o.frequency.setValueAtTime(f0,t);
+  o.frequency.exponentialRampToValueAtTime(f1, t+len*0.6);
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.02,0.40*k), t+0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t+len);
+  o.connect(g); g.connect(c.destination);
+  o.start(t); o.stop(t+len+0.05);
+  clack(t, rubber?240:640, rubber?0.055:0.042, (rubber?0.06:0.15)*k);
+  if(rubber) clack(t+0.045, 150, 0.09, 0.05*k);          // the wall giving, and coming back
+}
+// ---------- full screen and the pause key ----------
+// Escape is the browser's own way out of full screen as well as the game's way
+// to pause, and no page is allowed to stop it: by the time our handler runs the
+// window has already come back. What a page MAY do is ask for full screen again
+// off a click, so the way back in is the Resume button you were reaching for
+// anyway. Pausing with Start on a pad or the wheels never leaves full screen at
+// all, because no browser treats that as a way out.
+//
+// In the arcade it is the shell's frame that goes full screen, not this page,
+// so the ask goes up to the shell; on its own, this page asks for itself.
+let PLAY_FULL=false, ARC_FULL=false;
+// In the arcade the full-screen element belongs to the shell's document, not
+// to this one, so this page cannot see it: the shell says so instead.
+const isFull = () => IN_ARCADE ? ARC_FULL
+                               : !!(document.fullscreenElement || document.webkitFullscreenElement);
+function askFullscreen(){
+  if(IN_ARCADE){
+    try{ window.parent.postMessage({ type:'rexy:fullscreen', id:GAME_ID }, location.origin); }catch(e){}
+    return;
+  }
+  if(isFull()) return;
+  const el=document.documentElement, f=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(!f) return;
+  try{ const pr=f.call(el); if(pr&&pr.catch) pr.catch(()=>{}); }catch(e){}
+}
+// The click that takes the pause card down is the one gesture we get, so the
+// ask has to ride on it - which means catching it on the way down, before the
+// kit acts on it.
+document.addEventListener('pointerdown', e=>{
+  if(!PLAY_FULL || isFull()) return;
+  const t=e.target, b=t && t.closest && t.closest('#card [data-m]');
+  if(!b) return;
+  const m=b.dataset.m;
+  if(m==='r' || m==='restart') askFullscreen();
+}, true);
+document.addEventListener('fullscreenchange', ()=>{ if(isFull()) PLAY_FULL=true; });
+// The shell says so as soon as it changes, and this has nothing to do with the
+// leaderboard, so it listens on its own rather than waiting for that to connect.
+addEventListener('message', e=>{
+  if(e.origin!==location.origin) return;
+  const d=e.data;
+  if(!d || d.type!=='rexy:fullscreen') return;
+  ARC_FULL=!!d.full;
+  if(ARC_FULL && typeof rp!=='undefined' && rp.state==='play') PLAY_FULL=true;
+});
+
 function sfxCoin(){
   if(!soundOn) return;
   const c=ac(); if(!c) return;
@@ -639,6 +955,7 @@ function startRun(n){
   for(let i=n;i<2;i++) PS[i].phase='menu';
   S=PS[0];
   armGhost(n);
+  engineStart(n);
   showHud();
   // The board in the arcade should be the board this run is going on, from the
   // first corner rather than from the finish.
@@ -918,6 +1235,19 @@ function ghostOptions(){
                time:PACK_GHOST.time, tag:'course', control:PACK_GHOST.control });
   return out.sort((a,b)=>a.time-b.time);
 }
+// Every lap of yours kept in this browser for this course, on every control,
+// thrown away. The board is not touched: that is the server's, and it is a
+// different thing entirely.
+function forgetMyLaps(){
+  const keys=(CONTROLS||[]).map(x=>x[0]).concat(Object.keys(CTL_NAME));
+  let n=0;
+  for(const c of new Set(keys)){
+    try{ if(localStorage.getItem(ghostKey(c))!=null){ localStorage.removeItem(ghostKey(c)); n++; } }catch(e){}
+  }
+  toast(n ? 'Forgotten \u2014 your next lap here is your first.' : 'Nothing of yours was kept here.');
+  return n;
+}
+
 // The one a race will actually be run against. Left alone it is the quickest
 // lap anybody has put down here, which is what a League race is for.
 function pickedGhost(){
@@ -1290,6 +1620,9 @@ function applyMove(p, sx, sy){
     mx = p.kx*p.slip + mx*(1-p.slip);
     my = p.ky*p.slip + my*(1-p.slip);
   }
+  // What the hand asked for this frame, and further down what the road
+  // actually took. The difference is wheelspin, and the engine listens to it.
+  p.want=(p.want||0)+Math.hypot(sx,sy)*(DPR/(p.cs||1));
   if(!mx && !my){ p.kx*=0.86; p.ky*=0.86; return; }
   let mag=Math.hypot(mx,my);
   if(mag > CFG.warpStep) return;
@@ -1297,6 +1630,7 @@ function applyMove(p, sx, sy){
   // Face the way we are travelling, and chomp by distance covered (Pac-Man
   // style) rather than on a clock, so the mouth stills when the hand stills.
   p.chompDist += mag;
+  p.got=(p.got||0)+mag;
   p.lastMoveAt = performance.now();
   if(mag > 0.8){
     let d2 = Math.atan2(my,mx) - p.heading;
@@ -1383,7 +1717,10 @@ function bumpPlayers(){
   put(a, arx-an*nx+u*nx, ary-an*ny+u*ny);
   put(b, brx-bn*nx+u*nx, bry-bn*ny+u*ny);
   const force=Math.abs(an-bn);
-  if(force > CFG.markerR*0.15) sfxBump(Math.min(1, force/(CFG.markerR*2)));
+  if(force > CFG.markerR*0.15){
+    const k=Math.min(1, force/(CFG.markerR*2));
+    if(IS_LEAGUE) sfxThump(0.5+k*0.5, false); else sfxBump(k);
+  }
 }
 
 // ---------- local leaderboard ----------
@@ -1442,7 +1779,9 @@ function crossLine(){
   S.celT=0; S.fw=[]; S.fwNext=0;
   S.zoom0={x:cam.x, y:cam.y, s:cam.s};
   S.result=resultFor(S);
-  play(S.result.medal[2]==='gold' ? 'gold' : S.result.medal[2] ? 'medal' : 'nomedal', 0.8);
+  const med = S.result.medal[2];
+  if(IS_LEAGUE) sfxResult(med);
+  else play(med==='gold' ? 'gold' : med ? 'medal' : 'nomedal', 0.8);
   launchFirework();
 }
 // everything the result card shows about one run
@@ -1687,7 +2026,9 @@ function stepCar(i, dir){
   }
   if(open[k].id===carIds[i]) return;
   setupWho=i;
-  if(setCar(i, open[k].id)){ play('tick',0.35); redrawSetup(); }
+  // Moving onto a car on the wheels is the same move as clicking one, so it
+  // is the same sound.
+  if(setCar(i, open[k].id)){ uiSnd('select'); redrawSetup(); }
 }
 function carGrid(){
   return CARS.cars.map(c=>{
@@ -1732,8 +2073,16 @@ function ghostPick(){
     '<button class="seg sm'+(g.id===on.id?' on':'')+'" data-m="gh:'+g.id+'">'
     + '\ud83d\udc7b '+esc(g.name)+' \u2014 '+g.time.toFixed(2)+'s'
     + '<small>'+esc(GHOST_TAG[g.tag]||ctlName(g.control))+'</small></button>').join('');
+  // Your own laps live in this browser, not on the board, so clearing the
+  // board leaves them here. Offer to drop them - starting clean is a thing
+  // people genuinely want before putting a time up.
+  const mine=shelf.filter(g=>g.tag==='yours').length;
+  const wipe = mine
+    ? '<div class="ghostwipe"><button class="seg sm" data-m="forget">\u267b\ufe0f Forget my '
+      + (mine>1 ? mine+' recorded laps' : 'recorded lap') + ' here</button></div>'
+    : '';
   return '<div class="ghostpick"><div class="pickhead">Racing against</div>'
-       + '<div class="ghostrow">'+opts+'</div></div>';
+       + '<div class="ghostrow">'+opts+'</div>'+wipe+'</div>';
 }
 function setupCard(){
   const car=carFor(setupWho);
@@ -1812,6 +2161,7 @@ function onSetup(m){
   if(m==='back'){ rp.menu(); return; }
   if(m==='go'){ rp.start(setupFor); return; }
   if(m && m.indexOf('who:')===0){ setupWho=+m.slice(4); redrawSetup(); return; }
+  if(m==='forget'){ forgetMyLaps(); setupGhost=''; redrawSetup(); return; }
   if(m && m.indexOf('gh:')===0){ setupGhost=m.slice(3); redrawSetup(); return; }
   if(m && m.indexOf('car:')===0){ setCar(setupWho, m.slice(4)); redrawSetup(); return; }
   redrawSetup();
@@ -2112,7 +2462,10 @@ rp = createPlayers({
   onStart:startRun,
   onState(st){
     document.body.classList.toggle('hide-cursor', st==='play');
+    if(st==='play' && isFull()) PLAY_FULL=true;
+    if(st==='menu'||st==='over') PLAY_FULL=false;
     if(st==='menu'||st==='over') endSpectate();
+    if(st==='menu'||st==='over') engineStop(); else if(st!=='play') engineIdle();
     if(st==='menu'){ for(const q of PS){ q.phase='menu'; q.result=null; } pendingEntry=[]; }
     showHud();
   },
@@ -2239,6 +2592,11 @@ function leagueHazards(dt, now){
   // o.deck null and is simply in the world, as it always was.
   const below=underDeck(S.px, S.py, S.heading);
   let soft=false, solid=false, leaning=false, glance=false, caught=false;
+  // How hard, and how square-on. A tyre wall rubbed along the side is a dull
+  // thump; the same wall met head-on at racing speed is a crash, and the
+  // course is lined with them, so the difference is most of what you hear.
+  let hitInto=0;
+  const hitSpeed=Math.min(1.4, (tvl/Math.max(dt,1e-4))/engineRef());
   for(const h of hits){
     if(h.o.deck!=null && (h.o.deck==='clear' || h.o.deck!==below)) continue;
     const kind=RacerCore.hitKind(h.o.t);
@@ -2256,6 +2614,7 @@ function leagueHazards(dt, now){
     const into = tvl>1e-6 ? -(tvx*nx + tvy*ny)/tvl : 1;
     if(kind==='tyres'){
       caught=true;            // they have hold of you now, and they keep it
+      hitInto=Math.max(hitInto, into);
     } else if(into >= LG.squareOn){
       solid=true;                          // square-on: it does not move, so you stop
     } else {
@@ -2266,14 +2625,22 @@ function leagueHazards(dt, now){
   // costing you everything it can
   if(solid && !S.onSolid){
     S.stopT=LG.stopTime; S.rampT=0; S.touches++;
-    if(now-lastTick>200){ lastTick=now; play('tick',0.6); }
+    // One per hit, never a stream of them: leaning on a barrel already costs
+    // everything it can, and hearing it crash over and over is the thing that
+    // makes a knock feel like a bug.
+    if(now-lastTick>260){ lastTick=now; sfxCrash(Math.min(1, 0.45+hitSpeed)); }
   }
   // A tyre wall costs you a fixed quarter-second knock on contact, and only on
   // a fresh one: run along the side of a wall and you pay for touching it, not
   // for every frame you were touching it.
   if(caught && !S.onTyres){
     S.tyreT=LG.tyreTime; S.tyreRampT=0; S.touches++;
-    if(now-lastTick>200){ lastTick=now; play('tick',0.75); }
+    const hard = hitInto>=0.5 && hitSpeed>0.5;
+    if(now-lastTick>(hard?260:120)){
+      lastTick=now;
+      if(hard) sfxCrash(Math.min(1, hitSpeed*0.8));   // straight into the wall
+      else     sfxThump(0.95, true);                  // rubbing along it
+    }
   }
   S.onTyres=caught;
   S.onSolid=leaning;
@@ -2490,7 +2857,7 @@ function updateProgress(p){
   p.s = at.s;
   p.drift = 0;
   const want=Math.floor(p.prog/PATH.total)+1;
-  if(want>p.lap && want<=TRACK.laps){ p.lap=want; p.lapFlash=LAP_FLASH; play('medal',0.5); }
+  if(want>p.lap && want<=TRACK.laps){ p.lap=want; p.lapFlash=LAP_FLASH; sfxLap(want>=TRACK.laps); }
   else if(want<p.lap && want>=1) p.lap=want;  // they reversed back over the line
   if(p.prog >= PATH.total*TRACK.laps){ crossLine(); }
 }
@@ -2669,10 +3036,13 @@ function updatePlayer(dt, now){
     const stage = S.lightT<CFG.lightStep ? 0 : S.lightT<CFG.lightGo ? 1 : 2;
     if(stage!==S.lightStage){
       S.lightStage=stage;
-      play(['beep','beep','go'][stage], 0.95);
+      if(IS_LEAGUE) sfxLights(stage); else play(['beep','beep','go'][stage], 0.95);
     }
   }
   if(S.phase==='lights' && S.lightT>=CFG.lightGo) S.phase='running';
+  // The engine runs the whole time the car is on the course: burbling on the
+  // grid, on song down the straight, dropping back to idle past the flag.
+  if(IS_LEAGUE) engineFrame(S, dt);
 
   if(S.phase==='dying'){
     S.dieT+=dt;
@@ -2691,10 +3061,11 @@ function updatePlayer(dt, now){
       const rr=TRACK.coinR+CFG.markerR*RacerCore.RULES.coinGrabExtra;
       if(cdx*cdx+cdy*cdy < rr*rr){ S.coinsGot[i]=true; S.bonus+=TRACK.coinBonus; sfxCoin(); }
     }
-    // one synthesised "clap-pa" per chomp cycle, only while actually moving
+    // one synthesised "clap-pa" per chomp cycle, only while actually moving.
+    // A League car is a car: its engine is running the whole time instead.
     const cyc=Math.floor(S.chompDist/CFG.chompPeriod);
     if(cyc!==S.lastChompCycle){
-      if(S.lastChompCycle>=0 && S.moved) sfxClappy();
+      if(!IS_LEAGUE && S.lastChompCycle>=0 && S.moved) sfxClappy();
       S.lastChompCycle=cyc;
     }
 
@@ -3325,7 +3696,8 @@ function loadAssets(){
 }
 
 // a handle for automated testing, the way the kit's demo and Pea Shooter have one
-window.RexyRacer={ get rp(){return rp;}, PS:PS, get track(){return TRACK;} };
+window.RexyRacer={ get rp(){return rp;}, PS:PS, get track(){return TRACK;},
+                   get eng(){return ENG;}, get full(){return [PLAY_FULL, isFull()];} };
 
 (async function boot(){
   requestAnimationFrame(frame);
@@ -3344,6 +3716,11 @@ window.RexyRacer={ get rp(){return rp;}, PS:PS, get track(){return TRACK;} };
     }
     applyLevel(got[2]);
     loadAssets();
+    // The engine and the crashes are League's, and they are files rather than
+    // base64 in snd.json: a quarter of a second of engine is worth more than
+    // every clip in there put together, and it has no business loading for a
+    // time trial that will never play it.
+    if(IS_LEAGUE) loadSfx();
     for(const q of PS) q.phase='menu';
     rp.menu();
   }catch(e){

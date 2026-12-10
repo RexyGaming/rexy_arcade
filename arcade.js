@@ -10,8 +10,26 @@
 // ============================================================
 import * as Rexy from "./lib/rexy-leaderboard.js";
 import * as Bonus from "./lib/rexy-bonuses.js";   // hidden-bonus finds (Pea Shooter)
+import * as UI from "./lib/rexy-ui-sound.js";    // the arcade's own clicks
 
 const $ = (id) => document.getElementById(id);
+
+// ---------- the clicks ----------
+// One listener for the whole shell rather than a line on every button, so a
+// row that did not exist when the page loaded sounds like one that did. What
+// a thing does decides which sound it gets: a poster or a row you are moving
+// onto selects, the card that starts a game confirms, a game that is not out
+// yet is locked, and everything else is an ordinary click.
+UI.warm();
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target.closest?.(".gcard, .poster, button, summary");
+  if (!t || t.disabled) return;
+  const soon = t.classList.contains("gcard") && t.dataset.soon === "1";
+  UI.play(soon ? "locked"
+        : t.classList.contains("gcard") ? "confirm"
+        : t.classList.contains("poster") ? "select"
+        : "click");
+}, true);
 const el = {
   dot: $("authDot"), who: $("whoami"), btnAuth: $("btnAuth"),
   drawer: $("drawer"), signedOut: $("signedOut"), signedIn: $("signedIn"),
@@ -22,6 +40,7 @@ const el = {
   gTitle: $("gTitle"), gCredit: $("gCredit"),
   fControl: $("fControl"), fPeriod: $("fPeriod"),
   boardBody: $("boardBody"), boardStatus: $("boardStatus"),
+  story: $("story"), storyBody: $("storyBody"),
 };
 
 let currentUser = null, currentProfile = null;
@@ -177,7 +196,6 @@ const TEST = (() => {
 })();
 const playable = (g) => g.status === "live" || (TEST && g.status === "test");
 const listed = (g) => g.status !== "test" || TEST;
-
 function cardHTML(g) {
   const live = playable(g);
   const thumb = g.thumb ? ` style="background-image:url('${esc(g.thumb)}')"` : "";
@@ -437,6 +455,10 @@ function boardHead(bonuses) {
 async function loadBoard() {
   if (!activeGame) return;
   closeChallenge();
+  // A reload means a time may have been posted, so whatever the story said is
+  // out of date. Redraw it if it is open; otherwise let opening it do the work.
+  storyFor = null;
+  if (el.story.open) drawStory();
   boardSay("Loading…");
   try {
     const g = activeGame, hasB = !!(g.bonuses && g.bonuses.length);
@@ -484,6 +506,77 @@ async function loadBoard() {
     boardSay(humanError(e), true);
   }
 }
+
+// ---------- the story of a board ----------
+// Every run anybody has posted is still a row in the table, so this is read,
+// not recorded: who turned up, who beat their own time, and who took the lead
+// off whom, in the order it happened. Each line keeps the lap that did it, so
+// the record of a chart position is the race itself and not just a number.
+const ago = (iso) => {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 90) return "just now";
+  const m = s / 60; if (m < 60) return Math.round(m) + "m ago";
+  const h = m / 60; if (h < 24) return Math.round(h) + "h ago";
+  const d = h / 24; if (d < 7) return Math.round(d) + "d ago";
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
+let storyFor = null;                       // the game whose story is drawn
+async function drawStory() {
+  const game = activeGame;
+  if (!game) return;
+  el.storyBody.innerHTML = `<div class="none">Reading the board's history…</div>`;
+  let evs = [];
+  try {
+    const runs = await Rexy.getHistory(game.id);
+    if (game !== activeGame) return;
+    evs = Rexy.boardStory(runs, filterControl).reverse();      // newest first
+  } catch (e) {
+    el.storyBody.innerHTML = `<div class="none">${esc(humanError(e))}</div>`;
+    return;
+  }
+  storyFor = game.id + "|" + filterControl;
+  if (!evs.length) {
+    el.storyBody.innerHTML = `<div class="none">Nothing on this board yet. First time posted writes the first line.</div>`;
+    return;
+  }
+  const fmt = (v) => esc(formatScore(game, v));
+  el.storyBody.innerHTML = evs.map((e) => {
+    const what = e.kind === "lead"
+      ? (e.from
+          ? `<strong>${esc(e.who)}</strong> took the lead from ${esc(e.from)}, ${fmt(e.score)} against ${fmt(e.beat)}`
+          : `<strong>${esc(e.who)}</strong> set the first time on the board, ${fmt(e.score)}`)
+      : e.kind === "pb"
+        ? `<strong>${esc(e.who)}</strong> beat their own ${fmt(e.was)} with ${fmt(e.score)}`
+        : `<strong>${esc(e.who)}</strong> arrived with ${fmt(e.score)}`;
+    return `<div class="ev ${e.kind}">`
+      + `<span class="when">${esc(ago(e.at))}</span>`
+      + `<span class="what">${what}<span class="tag">${esc(Rexy.controlLabel(e.control))}</span></span>`
+      + (canChallenge(game)
+          ? `<button class="watch" data-run="${e.run_id}">\u{1F441} Watch</button>`
+          : `<span></span>`)
+      + `</div>`;
+  }).join("");
+}
+// Watching one of those laps is the same machinery as Spectate on a board row:
+// fetch that run's own recording and hand it to the game next door.
+el.storyBody.addEventListener("click", async (ev) => {
+  const b = ev.target.closest(".watch");
+  if (!b || b.disabled) return;
+  const id = +b.dataset.run, game = activeGame;
+  b.disabled = true; b.textContent = "…";
+  let got = null;
+  try { got = await Rexy.getRunGhostById(id); }
+  catch (e) { b.textContent = "\u{1F441} Watch"; b.disabled = false; boardSay(humanError(e), true); return; }
+  if (game !== activeGame) return;
+  b.textContent = "\u{1F441} Watch"; b.disabled = false;
+  if (!got) { boardSay("No lap was kept with that time \u2014 there is nothing to watch.", true); return; }
+  const who = got.run.player_name || "that lap";
+  postToGame({ type: "rexy:spectate", id: game.id, ghost: got.ghost, name: who });
+  boardSay(`Watching the lap that did it \u2014 move the frame with your wheels, zoom with the triggers.`);
+});
+el.story.addEventListener("toggle", () => {
+  if (el.story.open && storyFor !== activeGame?.id + "|" + filterControl) drawStory();
+});
 
 // ---------- challenge: race the lap behind a time ----------
 // A Rexy Racer League run posts its own recording with its score, so a time on
@@ -580,11 +673,21 @@ $("btnBack").onclick = () => {
 };
 $("brandHome").onclick = () => { location.hash = ""; };
 $("brandHome").addEventListener("keydown", (e) => { if (e.key === "Enter") location.hash = ""; });
-$("btnGameFull").onclick = () => {
+const goFull = () => {
   const s = el.screen;
   if (!document.fullscreenElement) (s.requestFullscreen || s.webkitRequestFullscreen)?.call(s);
+};
+$("btnGameFull").onclick = () => {
+  if (!document.fullscreenElement) goFull();
   else (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
 };
+// It is the frame that goes full screen, not the game inside it, so the game
+// cannot see the difference for itself. Escape drops out of full screen before
+// any page gets a look in - so the game is told what happened, and can ask to
+// go back in off the click that takes its pause card down.
+const tellFull = () => postToGame({ type: "rexy:fullscreen", full: !!document.fullscreenElement });
+document.addEventListener("fullscreenchange", tellFull);
+document.addEventListener("webkitfullscreenchange", tellFull);
 
 // ---------- the game contract ----------
 // A game posts {type:'rexy:gameover', id, score, control} when a run ends.
@@ -613,6 +716,7 @@ addEventListener("message", (e) => {
   // The game says which control a run is being driven on as it starts, so the
   // board beside it is the board the run is going on - not the one the level
   // happens to open with.
+  if (d.type === "rexy:fullscreen" && activeGame) { goFull(); return; }
   if (d.type === "rexy:control" && activeGame && d.id === activeGame.id && d.control) {
     if (filterControl !== d.control && !Rexy.filterCovers(filterControl, d.control)) {
       filterControl = d.control;
