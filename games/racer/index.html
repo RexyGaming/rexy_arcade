@@ -82,6 +82,7 @@
   .rxp-card table.bd tr.pending td{color:#bc2270; background:rgba(188,34,112,.08)}
   .rxp-card .blank{display:inline-block; min-width:96px; border-bottom:1px dashed #9aa8b8; opacity:.7}
   .rxp-card .mdl{font-size:9.5px; letter-spacing:.1em; text-transform:uppercase; font-weight:700}
+  .rxp-card .boardnote{margin-top:6px; text-align:center; font-size:11px; color:#5d6b7a; opacity:.85}
   .rxp-card .res{display:flex; gap:12px; justify-content:center; margin-bottom:6px}
   .rxp-card .res .col{flex:1; min-width:0; background:rgba(255,255,255,.55); border-radius:14px; padding:12px 10px}
   .rxp-card .res .who{font-size:13px; font-weight:700; color:#fff; border-radius:8px; padding:1px 9px; display:inline-block; margin-bottom:5px}
@@ -1754,18 +1755,55 @@ function tableHTML(rows,offset){
   });
   return h+'</table>';
 }
+// ---------- which board the card shows ----------
+// A trial level's board is the local one and always was: it is a list of runs
+// on this machine, one row each, and on a game nobody else is playing that is
+// exactly right.
+//
+// A League course has a real board with real people on it, and showing the
+// local list there is worse than useless - it is every run you have ever
+// named, so you appear on it four times, and it keeps times the global board
+// has long since lost. So League asks the board itself, and gets what
+// everybody else sees: one row per player.
+let NETBOARD=null;
+let netBoardAt=0;
+async function loadNetBoard(force){
+  if(!IS_LEAGUE) return;
+  const R=window.RexyLB;
+  if(!R) return;
+  if(!force && NETBOARD && Date.now()-netBoardAt < 20000) return;
+  try{
+    // 'wheels' is the board a League run is ranked against, which is the one
+    // the arcade opens beside it - ask for 'all' and a player who has driven
+    // on three controls comes back three times, which is the very thing this
+    // is here to stop.
+    const rows=await R.getLeaderboard(GAME_ID, 'wheels', 'all', CFG.boardMax);
+    const me=(window.RexyArcade && window.RexyArcade.displayName)||null;
+    NETBOARD=(rows||[]).map(r=>({ name:r.display_name, total:(SCORE_BASE-r.score)/1000,
+                                  me: !!(me && r.display_name===me) }));
+    netBoardAt=Date.now();
+    refreshBoard();
+  }catch(e){}     // a board that is not up must never stop a race
+}
 // The board lives inside the kit's card now, so these just hand back HTML.
 // Each finishing player gets a row that sits in place, blank until they type a
 // name, so they can see where the run has landed before they save it.
 let pendingEntry=[];
 function boardRows(){
-  const rows=BOARD.concat(pendingEntry);
+  const base = (IS_LEAGUE && NETBOARD) ? NETBOARD : BOARD;
+  const rows=base.concat(pendingEntry);
   rows.sort((a,b)=>a.total-b.total);
   return rows.slice(0,CFG.boardMax);
 }
 function boardHTML(){
   const rows=boardRows();
-  return rows.length ? '<div class="boardWrap">'+tableHTML(rows,0)+'</div>' : '';
+  if(!rows.length) return '';
+  // Say whose board this is whenever it is not the global one, so nobody
+  // reads their own machine's list as the thing other people can see.
+  const note = (IS_LEAGUE && !NETBOARD)
+    ? '<div class="boardnote">This machine only \u2014 the global board could not be reached.</div>'
+    : '';
+  return '<div class="boardWrap">'+tableHTML(rows,0)+note+'</div>';
 }
 function refreshBoard(){
   const el=document.querySelector('#card .boardHost');
@@ -2418,6 +2456,7 @@ async function postRun(q){
     // The control is the player's own call and they make it here, after the
     // ghost has already gone on a shelf. If they picked a different one, move it.
     if(ghostSavedAs && ghostSavedAs!==control) regradeGhost(ghostSavedAs, control);
+    loadNetBoard(true);            // their run has just changed it
   }catch(e){
     r.note=(e && e.message) ? e.message : String(e);
     r.err=true;
@@ -2467,6 +2506,7 @@ rp = createPlayers({
     if(st==='menu'||st==='over') endSpectate();
     if(st==='menu'||st==='over') engineStop(); else if(st!=='play') engineIdle();
     if(st==='menu'){ for(const q of PS){ q.phase='menu'; q.result=null; } pendingEntry=[]; }
+    if(st==='menu') loadNetBoard();      // somebody else may have been quick while they were racing
     showHud();
   },
 });
@@ -3753,6 +3793,7 @@ async function arcadeBridge(){
     const Rexy = await import('../../lib/rexy-leaderboard.js');
     await Rexy.init();
     CONTROLS = Rexy.CONTROLS;      // the result card builds a picker per player from this
+    window.RexyLB = Rexy;          // so the card can ask the board what it looks like
 
     window.RexyArcade = {
       active: true,
@@ -3809,6 +3850,7 @@ async function arcadeBridge(){
       const d = e.data;
       if (!d || d.type !== 'rexy:auth') return;
       window.RexyArcade.displayName = d.displayName || null;
+      loadNetBoard(true);          // "me" on the board depends on who they are
       window.RexyArcade.note = d.signedIn
         ? (d.displayName ? '' : 'Choose a display name in the arcade header first.')
         : 'Sign in from the arcade header to post to the global board.';
@@ -3818,7 +3860,7 @@ async function arcadeBridge(){
     // Rob's first lap round here is the benchmark, and every lap after it that
     // beats it takes over. Nobody should have to go and ask for that: a League
     // course opens already set to race the quickest time on the board.
-    if (IS_LEAGUE) loadBoardGhost(Rexy);
+    if (IS_LEAGUE) { loadBoardGhost(Rexy); loadNetBoard(true); }
 
     const u = await Rexy.getUser();
     if (!u) {
