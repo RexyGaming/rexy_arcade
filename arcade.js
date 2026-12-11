@@ -597,8 +597,8 @@ el.story.addEventListener("toggle", () => {
 // rather than hidden behind opening it: take them on, or watch how they did
 // it. Only on games whose runs carry the lap - a score with no recording
 // behind it has nothing to challenge and nothing to watch.
-const ACT_CHALLENGE = "\u{1F4AA}";      // flexed arm: arm-wrestle them for it
-const ACT_WATCH     = "\u{1F4FA}";      // television: sit and watch the lap
+const ACT_CHALLENGE = "\u2694\uFE0F";   // crossed swords: have at them
+const ACT_WATCH     = "\u{1F440}";      // eyes: sit and watch the lap
 function rowActs(g, i) {
   if (!canChallenge(g)) return "";
   return `<span class="rowacts">`

@@ -394,8 +394,8 @@
 /* On the row itself: a score worth beating should not need opening first. */
 .rowacts{display:inline-flex; gap:3px; margin-left:7px; vertical-align:middle}
 .rowacts .ract{border:0; background:none; cursor:pointer; padding:1px 3px; border-radius:6px;
-  font-size:13px; line-height:1; opacity:.45; transition:opacity .12s, transform .12s, background .12s}
-tr:hover .rowacts .ract{opacity:.85}
+  font-size:14px; line-height:1; opacity:.6; transition:opacity .12s, transform .12s, background .12s}
+tr:hover .rowacts .ract{opacity:.95}
 .rowacts .ract:hover{opacity:1; transform:scale(1.18); background:rgba(255,255,255,.1)}
 .rowacts .ract:disabled{opacity:.3; cursor:default; transform:none}
 /* A touch screen has no hover to reveal them, so there they are simply there. */
