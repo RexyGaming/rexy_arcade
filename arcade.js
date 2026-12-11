@@ -161,10 +161,6 @@ $("btnMagic").onclick = async () => {
         say("Link sent. Open it on this device — it returns you here signed in."); }
   catch (e) { say(humanError(e), true); }
 };
-$("btnGoogle").onclick = async () => {
-  try { say("Redirecting to Google…"); await Rexy.signInWithGoogle(); }
-  catch (e) { say(humanError(e), true); }
-};
 $("btnSignOut").onclick = async () => {
   try { await Rexy.signOut(); el.dname.value = ""; say("Signed out."); }
   catch (e) { say(humanError(e), true); }
