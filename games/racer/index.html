@@ -1185,7 +1185,17 @@ function unpackGhost(g){
   const pts=[g.x0,g.y0]; let x=g.x0, y=g.y0;
   for(let i=0;i<g.d.length;i+=2){ x+=g.d[i]; y+=g.d[i+1]; pts.push(x,y); }
   if(pts.length<4) return null;
-  return { pts:pts, n:pts.length>>1, hz:g.hz||GHOST_HZ, time:+g.time||0,
+  // Which way it was pointing before it set off. A ghost standing on the grid
+  // has moved nowhere, so there is no direction to read out of it yet - and
+  // taken as zero it sat broadside across the start line, the same way the
+  // car used to. The direction it is about to go in is the honest answer, so
+  // find the first place it actually moves and face it that way. Once.
+  let h0=0;
+  for(let j=1;j<(pts.length>>1);j++){
+    const dx=pts[j*2]-pts[0], dy=pts[j*2+1]-pts[1];
+    if(dx*dx+dy*dy > 4){ h0=Math.atan2(dy,dx); break; }
+  }
+  return { pts:pts, n:pts.length>>1, hz:g.hz||GHOST_HZ, time:+g.time||0, h0:h0,
            car:g.car||'', name:g.name||'', control:g.control||'', laps:g.laps||1 };
 }
 
@@ -1618,7 +1628,7 @@ function ghostAt(t, which){
   const hx=G.pts[j*2]-G.pts[h*2], hy=G.pts[j*2+1]-G.pts[h*2+1];
   return { x:G.pts[i*2]+(G.pts[i*2+2]-G.pts[i*2])*k,
            y:G.pts[i*2+1]+(G.pts[i*2+3]-G.pts[i*2+1])*k,
-           heading:(hx||hy)?Math.atan2(hy,hx):0,
+           heading:(hx||hy)?Math.atan2(hy,hx):(G.h0||0),
            moving:(hx*hx+hy*hy)>9, done:f>=G.n-1, i:Math.min(G.n-1,Math.floor(f)) };
 }
 // How far ahead of the ghost you are, in seconds: find where on its line you
@@ -2978,7 +2988,16 @@ function startProgress(p){
   p.s=null; p.prog=0; p.lap=1; p.drift=0;
   if(!PATH) return;
   const at=pathAt(p.px, p.py, null);
-  if(at){ p.s=at.s; p.s0=at.s; }
+  if(at){
+    p.s=at.s; p.s0=at.s;
+    // A car points the way it is travelling, and on the grid it is not
+    // travelling yet - so point it the way the course goes, which is the way
+    // it is about to. Left at zero it sat broadside across the start line
+    // until the first shove turned it. Only League has a PATH, so this is
+    // only cars; Clappy keeps the heading he always had.
+    const q=pathPoint(at.s);
+    if(q && isFinite(q.heading)) p.heading=q.heading;
+  }
 }
 // How far off the centreline a car may be and still be counted as on the
 // course. Half the road, the tolerance shoulder, and a car's own radius.
