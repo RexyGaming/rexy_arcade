@@ -1082,6 +1082,25 @@ const carAnim = car => {
 // Is there anything to draw for this car yet?
 const carDrawable = car => !!(car && (carAnim(car) || carImg(car.id)));
 
+// carFile only starts fetching a picture the first time something asks to
+// draw it, which is fine for a menu and wrong for a race: the first frames
+// would go by with nothing to put on the road, and Clappy would show up in a
+// car's place. So once the list is known, ask for the art a race can need -
+// every car anyone can actually drive, badge and animation strip both.
+//
+// Only in League, because nothing else puts a car on the road, and this is
+// most of a megabyte: a trial level has no business fetching it. The locked
+// cars are left out too - they are decoration behind a padlock, wanted when
+// the setup card draws and not before, which is the old behaviour and fine.
+function warmCarArt(){
+  if(!CARS || !IS_LEAGUE) return;
+  for(const c of carsOpen()){
+    carFile(c.id+'.png');
+    if(c.menu) carFile(c.menu);
+    if(c.anim && c.anim.file) carFile(c.anim.file);
+  }
+}
+
 // A car drawn as a token of diameter d, turned to the way it is travelling.
 // The art faces up the screen and the engine's heading 0 faces right, so it is
 // all a quarter turn out - and unlike Clappy there is no mirroring: a car
@@ -3643,6 +3662,10 @@ function drawClappy(p, mine){
     ctx.restore();
     return;
   }
+  // In League you are a car, so if the car is not ready yet you are the
+  // marker disc for a frame and nothing else. Falling through to Clappy here
+  // is how he used to flash up at the start of a race.
+  if(IS_LEAGUE){ ctx.restore(); return; }
   const im = p.i ? (IMG.chomp2||IMG.chomp) : IMG.chomp;
   const ready = im && (im.tagName==='CANVAS' || (im.complete && im.naturalWidth));
   if(ready){
@@ -3907,6 +3930,7 @@ window.RexyRacer={ get rp(){return rp;}, PS:PS, get track(){return TRACK;},
     // every clip in there put together, and it has no business loading for a
     // time trial that will never play it.
     if(IS_LEAGUE) loadSfx();
+    warmCarArt();          // after applyLevel: it is IS_LEAGUE that decides
     for(const q of PS) q.phase='menu';
     rp.menu();
   }catch(e){
