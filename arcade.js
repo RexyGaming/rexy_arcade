@@ -728,11 +728,34 @@ $("btnGameFull").onclick = () => {
   if (!document.fullscreenElement) goFull();
   else (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
 };
+// Escape is the browser's way out of full screen and the game's way to pause,
+// and ordinarily the first wins: the window is back before any page hears the
+// key. Keyboard lock is the way out of that, and it is meant for exactly this
+// - while the page is full screen the key comes to us instead, and leaving
+// full screen becomes press-and-hold Escape, which the browser says on screen
+// itself. Chrome and Edge only; everywhere else Escape behaves as it always
+// did, which is why nothing here depends on it working.
+//
+// It is the frame that goes full screen, not the game inside it, so the lock
+// belongs to this page even though the key is usually wanted by the game. The
+// focused element is inside the frame, so the keydown lands there anyway.
+const kb = () => (navigator.keyboard && navigator.keyboard.lock ? navigator.keyboard : null);
+function holdEscape(on) {
+  const k = kb();
+  if (!k) return;
+  try {
+    if (on) { const p = k.lock(["Escape"]); if (p && p.catch) p.catch(() => {}); }
+    else k.unlock();
+  } catch (e) {}
+}
 // It is the frame that goes full screen, not the game inside it, so the game
-// cannot see the difference for itself. Escape drops out of full screen before
-// any page gets a look in - so the game is told what happened, and can ask to
-// go back in off the click that takes its pause card down.
-const tellFull = () => postToGame({ type: "rexy:fullscreen", full: !!document.fullscreenElement });
+// cannot see the difference for itself; it is told what happened, and can ask
+// to go back in off the click that takes its pause card down.
+const tellFull = () => {
+  const full = !!document.fullscreenElement;
+  holdEscape(full);               // and let it go the moment we are out
+  postToGame({ type: "rexy:fullscreen", full });
+};
 document.addEventListener("fullscreenchange", tellFull);
 document.addEventListener("webkitfullscreenchange", tellFull);
 

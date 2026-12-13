@@ -576,11 +576,17 @@ function sfxThump(k, rubber){
 }
 // ---------- full screen and the pause key ----------
 // Escape is the browser's own way out of full screen as well as the game's way
-// to pause, and no page is allowed to stop it: by the time our handler runs the
-// window has already come back. What a page MAY do is ask for full screen again
-// off a click, so the way back in is the Resume button you were reaching for
-// anyway. Pausing with Start on a pad or the wheels never leaves full screen at
-// all, because no browser treats that as a way out.
+// to pause. Ordinarily the first wins and no page may stop it: by the time our
+// handler runs the window is already back. Keyboard lock is the exception, and
+// it exists for this - while we are full screen the key comes to the page
+// instead, and leaving full screen becomes press-and-hold Escape, which the
+// browser announces itself. Chrome and Edge have it; Firefox and Safari do
+// not, and there Escape drops out as it always did. So the old way back in
+// stays exactly where it was: asking for full screen again off the click that
+// takes the pause card down. Nothing here depends on the lock working.
+//
+// Pausing with Start on a pad or the wheels never leaves full screen either
+// way, because no browser treats that as a way out.
 //
 // In the arcade it is the shell's frame that goes full screen, not this page,
 // so the ask goes up to the shell; on its own, this page asks for itself.
@@ -609,7 +615,24 @@ document.addEventListener('pointerdown', e=>{
   const m=b.dataset.m;
   if(m==='r' || m==='restart') askFullscreen();
 }, true);
-document.addEventListener('fullscreenchange', ()=>{ if(isFull()) PLAY_FULL=true; });
+// Hold Escape for as long as we are full screen, and let it go the moment we
+// are not - a page that keeps the lock after the window comes back would be
+// eating a key it has no business eating. In the arcade the shell owns the
+// full-screen element, so it holds the key and this does nothing.
+const kbd = () => (navigator.keyboard && navigator.keyboard.lock ? navigator.keyboard : null);
+function holdEscape(on){
+  const k=kbd();
+  if(!k || IN_ARCADE) return;
+  try{
+    if(on){ const p=k.lock(['Escape']); if(p&&p.catch) p.catch(()=>{}); }
+    else k.unlock();
+  }catch(e){}
+}
+document.addEventListener('fullscreenchange', ()=>{
+  const f=isFull();
+  if(f) PLAY_FULL=true;
+  holdEscape(f);
+});
 // The shell says so as soon as it changes, and this has nothing to do with the
 // leaderboard, so it listens on its own rather than waiting for that to connect.
 addEventListener('message', e=>{
