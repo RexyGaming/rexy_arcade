@@ -354,6 +354,18 @@
     radial-gradient(circle, rgba(154,222,64,.17) 23%, transparent 24%) 0 0/44px 44px,
     radial-gradient(circle, rgba(154,222,64,.11) 19%, transparent 20%) 22px 22px/44px 44px;
 }
+/* Santa Slays: a snowy night over the rooftops */
+.skin-santa{
+  background:
+    radial-gradient(110% 95% at 50% -6%, rgba(200,16,46,.30), transparent 62%),
+    radial-gradient(80% 70% at 88% 100%, rgba(30,122,58,.28), transparent 60%),
+    linear-gradient(170deg,#141c3a,#0b1128 58%,#05070f);
+}
+.skin-santa .art{
+  background:
+    radial-gradient(circle, rgba(255,255,255,.16) 9%, transparent 10%) 0 0/36px 36px,
+    radial-gradient(circle, rgba(255,255,255,.10) 7%, transparent 8%) 18px 18px/36px 36px;
+}
 /* whatever else turns up */
 .skin-more{ background:linear-gradient(164deg,#242c3a,#141a24 62%,#0a0d12); }
 .skin-more .art{ background:repeating-linear-gradient(45deg, rgba(255,255,255,.04) 0 2px, transparent 2px 16px); }

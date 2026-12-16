@@ -246,5 +246,41 @@
       "note": "Submitted as base minus total milliseconds, so faster is a higher score."
     },
     "status": "live"
+  },
+  {
+    "id": "santa-slay",
+    "title": "Santa Slays",
+    "description": "Santa’s sleigh has crash-landed on a roof. Defend his pile of presents from the naughties with a big green slime cannon and firework baubles.",
+    "thumb": "art/santa-slay.webp",
+    "url": "games/santa-slay/index.html",
+    "inputs": [
+      "rexy_wheels",
+      "mouse",
+      "gamepad",
+      "touchscreen"
+    ],
+    "score": {
+      "type": "points",
+      "note": "How much of Christmas you saved."
+    },
+    "status": "test"
+  },
+  {
+    "id": "santa-slay-coop",
+    "title": "Santa Slays · 2-player co-op",
+    "description": "Team up: two slime cannons on Santa’s sleigh. A pair goes on this board together, with one team score.",
+    "thumb": "art/santa-slay.webp",
+    "url": "games/santa-slay/index.html?coop",
+    "inputs": [
+      "rexy_wheels",
+      "mouse",
+      "gamepad",
+      "touchscreen"
+    ],
+    "score": {
+      "type": "points",
+      "note": "How much of Christmas the two of you saved."
+    },
+    "status": "test"
   }
 ]

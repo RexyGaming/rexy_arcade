@@ -232,6 +232,10 @@ const GROUPS = [
     skin: "skin-pea",
     tag: "Clear the room before the timer runs out — and find what is hidden in it.",
     test: (g) => (g.url || "").includes("games/pea-shooter/") },
+  { id: "santa-slay", name: "Santa Slays", logo: "games/santa-slay/santa-slays-logo.webp",
+    skin: "skin-santa",
+    tag: "Slime the naughties before they steal Christmas.",
+    test: (g) => (g.url || "").includes("games/santa-slay/") },
 ];
 // Anything that belongs to no game of its own still needs somewhere to live.
 const LOOSE = { id: "more", name: "More games", logo: null, skin: "skin-more",
