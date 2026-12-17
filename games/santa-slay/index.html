@@ -61,6 +61,7 @@ body.two #dial .team{display:block}
 #introSkip .bar i{display:block;height:100%;width:0;background:#7dff9a}
 body.intro #introSkip{display:block}
 body.intro .pane, body.intro #dial{opacity:0}
+body.introOne #rxp-hud::after{display:none}   /* co-op intro: no split line till the picture splits */
 @keyframes ban{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}10%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}18%{transform:translate(-50%,-50%) scale(1)}82%{opacity:1}100%{opacity:0;transform:translate(-50%,-70%) scale(1)}}
 /* each player's pane (made by the template): crosshair, scope, score and hearts */
 .pane{--s:min(84vh,84vw)}
@@ -357,19 +358,38 @@ function villageAt(x, z) {
   }
   return null;
 }
-const CHURCH = { x: 70, z: -40 };
+// Two churches to steer by: one due north (straight ahead of Player 1 at the start, 12 o'clock on the maps), a different one due south
+const CHURCHES = [{ x: 74, z: 0, kind: 'spire' }, { x: -74, z: 0, kind: 'tower' }];
+// The town: streets in a rough grid, houses in rows along them with gardens and gaps between. The sleigh's crashed on one roof in the middle.
+const STREET = 7, STREETS = { x: [], z: [] };   // street centre lines: x = const (running north-south... on the map, up-down) and z = const
 {
-  // place the houses: random spots from 17 m to 150 m out, never overlapping
-  const near = (x, z, R) => { for (let ix = Math.floor((x - R - 8) / CELL); ix <= Math.floor((x + R + 8) / CELL); ix++) for (let iz = Math.floor((z - R - 8) / CELL); iz <= Math.floor((z + R + 8) / CELL); iz++)
-    for (const v of GRID.get(cellKey(ix, iz)) || []) if (Math.hypot(v.x - x, v.z - z) < (R + Math.hypot(v.w, v.d) / 2) * 0.92 + 1.5) return true; return false; };
-  for (let tries = 0; VILLAGE.length < N_HOUSES && tries < 40000; tries++) {
-    const a = Math.random() * Math.PI * 2, r = 21 + Math.pow(Math.random(), 0.8) * 129;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r, w = rnd(6, 11), d = rnd(5.5, 8), h = rnd(3, 6.5);
-    if (Math.hypot(x - CHURCH.x, z - CHURCH.z) < 12) continue;
-    if (near(x, z, Math.hypot(w, d) / 2)) continue;
-    const ry = -a + Math.PI / 2 + rnd(-0.25, 0.25);
-    const v = { x, z, w, d, h, rh: d * 0.42, ry, c: Math.cos(ry), s: Math.sin(ry) };
-    VILLAGE.push(v); gridAdd(v);
+  const lines = (first, lo, hi) => { const out = []; for (let v = first; v < 165; v += rnd(lo, hi)) out.push(v); for (let v = -first; v > -165; v -= rnd(lo, hi)) out.push(v); return out.sort((a, b) => a - b); };
+  STREETS.x = lines(rnd(15, 20), 36, 52); STREETS.z = lines(rnd(12.5, 15), 27, 36);
+  const blocked = (x, z, R, w, d) => {
+    if (Math.abs(x) < (HOME.w + w) / 2 + 2.5 && Math.abs(z) < (HOME.d + d) / 2 + 1.5) return true;   // our own house: neighbours either side, like any other
+    for (const ch of CHURCHES) if (Math.hypot(x - ch.x, z - ch.z) < 16 + R) return true;   // the church yards
+    return Math.hypot(x, z) > 158;
+  };
+  // each block between streets: a row of houses facing the street on each side (back to back), with a gap of 1.5-3.5 m between houses
+  for (let i = 0; i < STREETS.x.length - 1; i++) for (let j = 0; j < STREETS.z.length - 1; j++) {
+    const x1 = STREETS.x[i] + STREET / 2 + 1, x2 = STREETS.x[i + 1] - STREET / 2 - 1, z1 = STREETS.z[j] + STREET / 2 + 1, z2 = STREETS.z[j + 1] - STREET / 2 - 1;
+    const depth = z2 - z1;
+    for (const side of [-1, 1]) {   // -1: the row facing the street at z1, +1: the one facing z2
+      if (depth < 12 && side > 0) continue;   // a thin block has just the one row
+      let x = x1 + rnd(0, 2.5);
+      while (true) {
+        const w = rnd(6, 11), d = Math.min(rnd(5.5, 8), depth / (depth < 12 ? 1 : 2) - 1), gap = rnd(1.5, 3.5);
+        if (x + w > x2) break;
+        if (Math.random() < 0.1) { x += rnd(4, 8); continue; }   // now and then a garden instead
+        const cx = x + w / 2, cz = side < 0 ? z1 + d / 2 : z2 - d / 2;
+        if (!blocked(cx, cz, Math.hypot(w, d) / 2, w, d)) {
+          const ry = (side < 0 ? Math.PI : 0) + rnd(-0.03, 0.03);   // front (and chimney slope) to the street
+          const v = { x: cx, z: cz, w, d, h: rnd(3, 6.5), rh: d * 0.42, ry, c: Math.cos(ry), s: Math.sin(ry) };
+          VILLAGE.push(v); gridAdd(v);
+        }
+        x += w + gap;
+      }
+    }
   }
   const n = VILLAGE.length, wallM = std(0xffffff, { roughness: 0.9 }), gableM = std(0xffffff, { roughness: 0.9, side: THREE.DoubleSide });
   const inst = (geo, mat, count) => { const im = new THREE.InstancedMesh(geo, mat, count); im.receiveShadow = true; scene.add(im); return im; };
@@ -416,18 +436,42 @@ const CHURCH = { x: 70, z: -40 };
   const winMesh = inst(new THREE.BoxGeometry(0.8, 1.0, 0.06), M.win, wins.length); wins.forEach((m, i) => winMesh.setMatrixAt(i, m));
   for (const im of [walls, roofs, unders, gables, chims, caps, winMesh]) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); }
 }
-{ // a church with a spire, far off
-  const g = new THREE.Group(); g.position.set(CHURCH.x, 0, CHURCH.z); scene.add(g);
-  g.add(mesh(new THREE.BoxGeometry(6, 18, 6), std(0x8a8478), 0, 9, 0));
-  g.add(mesh(new THREE.ConeGeometry(4.4, 14, 4), M.snow, 0, 25, 0));
-  g.add(mesh(new THREE.CircleGeometry(1.2, 20), M.win, 0, 13, 3.02));
+{ // the two churches: grey stone with a tall spire to the north; red brick with a square battlemented tower and a clock to the south
+  const gold = std(0xffc93c, { emissive: 0x7a5a10, metalness: 0.5, roughness: 0.35 });
+  const cross = (g, y, s) => { g.add(mesh(new THREE.BoxGeometry(0.35 * s, 3 * s, 0.35 * s), gold, 0, y + 1.5 * s, 0)); g.add(mesh(new THREE.BoxGeometry(1.8 * s, 0.35 * s, 0.35 * s), gold, 0, y + 2.1 * s, 0)); };
+  const roofOn = (g, w, len, h, y, mat) => { const tri = new THREE.Shape(); tri.moveTo(-w / 2 - 0.4, 0); tri.lineTo(w / 2 + 0.4, 0); tri.lineTo(0, h); tri.lineTo(-w / 2 - 0.4, 0);
+    const r = mesh(new THREE.ExtrudeGeometry(tri, { depth: len, bevelEnabled: false }), mat, 0, y, -len / 2); g.add(r); return r; };
+  for (const ch of CHURCHES) {
+    const g = new THREE.Group(); g.position.set(ch.x, 0, ch.z); g.rotation.y = ch.x > 0 ? -Math.PI / 2 : Math.PI / 2; scene.add(g);   // the tower end faces home
+    if (ch.kind === 'spire') {
+      const stone = std(0x8a8478, { roughness: 0.95 });
+      g.add(mesh(new THREE.BoxGeometry(9, 8, 18), stone, 0, 4, -6));   // the nave
+      roofOn(g, 9, 18.6, 5, 8, M.snow).position.z = -15.3;
+      g.add(mesh(new THREE.BoxGeometry(6, 20, 6), stone, 0, 10, 5));   // the tower
+      const sp = mesh(new THREE.ConeGeometry(4.4, 15, 4), M.snow, 0, 27.5, 5); sp.rotation.y = Math.PI / 4; g.add(sp);
+      const top = new THREE.Group(); top.position.set(0, 35, 5); g.add(top); cross(top, 0, 1);
+      g.add(mesh(new THREE.CircleGeometry(1.3, 20), M.win, 0, 14, 8.02));
+      for (let k = 0; k < 4; k++) g.add(mesh(new THREE.BoxGeometry(0.06, 3, 1.2), M.win, 4.53, 4, -12 + k * 4));
+    } else {
+      const brick = std(0x9a3a2a, { roughness: 0.9 }), trim = std(0xd8cfc0, { roughness: 0.8 });
+      g.add(mesh(new THREE.BoxGeometry(12, 9, 16), brick, 0, 4.5, -5));   // a wider, lower nave
+      roofOn(g, 12, 16.6, 4, 9, M.snow).position.z = -13.3;
+      g.add(mesh(new THREE.BoxGeometry(8, 17, 8), brick, 0, 8.5, 6));   // a fat square tower, with battlements
+      for (const [bx, bz] of [[-3.4, -3.4], [0, -3.4], [3.4, -3.4], [-3.4, 3.4], [0, 3.4], [3.4, 3.4], [-3.4, 0], [3.4, 0]]) g.add(mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), trim, bx, 17.7, 6 + bz));
+      const clock = mesh(new THREE.CylinderGeometry(2, 2, 0.2, 24), std(0xfff3d0, { emissive: 0xffd890, emissiveIntensity: 0.6 }), 0, 13, 10.1); clock.rotation.x = Math.PI / 2; g.add(clock);   // the clock
+      g.add(mesh(new THREE.CircleGeometry(2.2, 24), M.win, 0, 5, 10.03));   // big round window over the door
+      const top = new THREE.Group(); top.position.set(0, 17, 6); g.add(top); cross(top, 0, 1.3);
+    }
+    SHADOWY(g);
+  }
 }
 { // fir trees in the gaps (instanced too)
   const spots = [];
   for (let i = 0; spots.length < 160 && i < 4000; i++) {
     const a = Math.random() * Math.PI * 2, r = rnd(18, 140), x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (villageAt(x, z) !== null || villageAt(x + 2, z) !== null || villageAt(x - 2, z) !== null || villageAt(x, z + 2) !== null || villageAt(x, z - 2) !== null) continue;
-    if (Math.hypot(x - CHURCH.x, z - CHURCH.z) < 6) continue;
+    if (CHURCHES.some(ch => Math.hypot(x - ch.x, z - ch.z) < 11)) continue;
+    if (STREETS.x.some(sx => Math.abs(x - sx) < STREET / 2 + 0.5) || STREETS.z.some(sz => Math.abs(z - sz) < STREET / 2 + 0.5)) continue;   // not in the road
     spots.push([x, z, rnd(0.8, 1.8)]);
   }
   const treeMat = std(0x1d5a32, { roughness: 0.9 });
@@ -442,8 +486,10 @@ const CHURCH = { x: 70, z: -40 };
 }
 { // snowy ground and street lamps
   const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 48), std(0xdfe8f8, { roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, x = Math.cos(a) * 15, z = Math.sin(a) * 15;
-    scene.add(mesh(cyl(0.08, 0.1, 4), M.dark, x, 2, z)); const l = mesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd28a }), x, 4.1, z); scene.add(l); }
+  const lampM = new THREE.MeshBasicMaterial({ color: 0xffd28a }), lamps = [];
+  for (const sz of STREETS.z) if (Math.abs(sz) < 45) for (let x = -60; x <= 60; x += 14) lamps.push([x, sz + STREET / 2 + 0.3]);
+  for (const sx of STREETS.x) if (Math.abs(sx) < 60) for (let z = -40; z <= 40; z += 14) lamps.push([sx + STREET / 2 + 0.3, z]);
+  for (const [x, z] of lamps) { if (villageAt(x, z) !== null) continue; scene.add(mesh(cyl(0.08, 0.1, 4), M.dark, x, 2, z)); scene.add(mesh(new THREE.SphereGeometry(0.25, 10, 8), lampM, x, 4.1, z)); }
   const glow = new THREE.PointLight(0xffb060, 6, 30, 1.6); glow.position.set(0, 6, 9); scene.add(glow);
 }
 { // the fairy lights: one points cloud
@@ -980,6 +1026,7 @@ function drawMini(pl) {
   const poly = (pts, col) => { g.fillStyle = col; g.beginPath(); for (const [x, z] of pts) { const [a, b] = toMap(x, z); g.lineTo(a, b); } g.fill(); };
   poly([[-HOME.w / 2, -HOME.d / 2], [HOME.w / 2, -HOME.d / 2], [HOME.w / 2, HOME.d / 2], [-HOME.w / 2, HOME.d / 2]], 'rgba(160,110,90,.55)');
   poly([[PILE_C.x - 3, -1.4], [PILE_C.x + 3.4, -1.4], [PILE_C.x + 3.4, 1.4], [PILE_C.x - 3, 1.4]], 'rgba(220,40,60,.8)');   // the sleigh
+  for (const ch of CHURCHES) { const [a, b] = toMap(ch.x, ch.z, true); mapCross(g, a, b, 6 * dpr, ch); }   // the churches (pinned to the edge when they're further than the map shows)
   const md = (x, z, col, r) => { const [a, b] = toMap(x, z, true); g.fillStyle = col; g.beginPath(); g.arc(a, b, r * dpr, 0, 7); g.fill(); };
   const blink = t * 6 % 1 < 0.5;
   for (const N of naughties) {
@@ -2094,6 +2141,9 @@ function drawQuestMap() {
   const toMap = (x, z) => { const dx = x - q.P0.x, dz = z - q.P0.z; return [cx + (dx * c - dz * s) * k, cy + (dx * s + dz * c) * k]; };
   g.save(); g.beginPath(); g.arc(cx, cy, Rp, 0, 7); g.clip();
   g.fillStyle = '#d8e2f4'; g.fillRect(cx - Rp, cy - Rp, Rp * 2, Rp * 2);   // snow
+  g.fillStyle = 'rgba(120,135,170,.35)';   // the streets
+  for (const sx of STREETS.x) { const [a1, b1] = toMap(sx, -170), [a2, b2] = toMap(sx, 170); g.save(); g.strokeStyle = g.fillStyle; g.lineWidth = STREET * k; g.beginPath(); g.moveTo(a1, b1); g.lineTo(a2, b2); g.stroke(); g.restore(); }
+  for (const sz of STREETS.z) { const [a1, b1] = toMap(-170, sz), [a2, b2] = toMap(170, sz); g.save(); g.strokeStyle = g.fillStyle; g.lineWidth = STREET * k; g.beginPath(); g.moveTo(a1, b1); g.lineTo(a2, b2); g.stroke(); g.restore(); }
   // the houses (roofs) and their chimneys
   for (const v of VILLAGE) {
     const [mx, my] = toMap(v.x, v.z); if (Math.hypot(mx - cx, my - cy) > Rp + 12 * u) continue;
@@ -2101,6 +2151,7 @@ function drawQuestMap() {
     g.fillStyle = '#f4f8ff'; g.fillRect(-v.w / 2 * k + 1, -v.d / 2 * k + 1, v.w * k - 2, v.d * k / 2 - 1); g.restore();
   }
   for (const ch of CHIMNEYS) { const [mx, my] = toMap(ch.x, ch.z); if (Math.hypot(mx - cx, my - cy) > Rp) continue; g.fillStyle = '#b0302a'; g.fillRect(mx - 2.2 * u, my - 2.2 * u, 4.4 * u, 4.4 * u); }
+  for (const c of CHURCHES) { const [mx, my] = toMap(c.x, c.z); if (Math.hypot(mx - cx, my - cy) < Rp - 10 * u) mapCross(g, mx, my, 8 * u, c); }
   { const [hx, hy] = toMap(0, 0); g.fillStyle = 'rgba(160,110,90,.9)'; g.beginPath(); for (const [x, z] of [[-HOME.w / 2, -HOME.d / 2], [HOME.w / 2, -HOME.d / 2], [HOME.w / 2, HOME.d / 2], [-HOME.w / 2, HOME.d / 2]]) { const [a, b] = toMap(x, z); g.lineTo(a, b); } g.fill(); void hx; void hy; }
   // range rings
   g.strokeStyle = 'rgba(20,40,90,.35)'; g.lineWidth = u; g.fillStyle = 'rgba(20,40,90,.6)'; g.font = `600 ${11 * u}px Fredoka,sans-serif`; g.textAlign = 'left';
@@ -2177,6 +2228,12 @@ function drawBriefing(g, W, H, u, cx, cy, Rp, onRight, c, s, t) {
     g.fillText('Tilt: distance · Pan: turn', XT, yb - sz * 1.2, w); g.fillText('Mind the wind!', XT, yb, w); }
   g.shadowBlur = 0;
 }
+// a church on a map: a little gold cross (north's on a grey dot, south's on a red one, like their stone and brick)
+function mapCross(g, x, y, sz, ch) {
+  g.fillStyle = ch.kind === 'spire' ? 'rgba(150,145,135,.95)' : 'rgba(170,60,45,.95)'; g.beginPath(); g.arc(x, y, sz * 0.95, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = sz * 0.15; g.stroke();
+  g.fillStyle = '#ffd040'; g.fillRect(x - sz * 0.13, y - sz * 0.68, sz * 0.26, sz * 1.36); g.fillRect(x - sz * 0.45, y - sz * 0.38, sz * 0.9, sz * 0.24);
+}
 // clock numbers round a map's rim: 12 is north (straight ahead when you start), turning against your aim
 function clockFace(g, cx, cy, r, yaw, u, size) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -2241,9 +2298,10 @@ function endIntro() {
 }
 const _iq = new THREE.Quaternion(), _iq2 = new THREE.Quaternion(), _ie = new THREE.Euler(0, 0, 0, 'YXZ'), _ip = new THREE.Vector3(), _ip2 = new THREE.Vector3(), _im = new THREE.Matrix4(), _iup = new THREE.Vector3(0, 1, 0);
 function introCam(pl) {
-  const s = Math.min(1, intro.t / INTRO.dur), e = pl.eye, aEnd = Math.atan2(e.z - PILE_C.z, e.x - PILE_C.x) + (pl.idx ? 0.25 : -0.25);
+  // in co-op both players share one swing round (full screen, both cannons in view), ending side-on to the sleigh, and only split for the drop into the seats
+  const s = Math.min(1, intro.t / INTRO.dur), e = pl.eye, aEnd = twoP ? Math.PI / 2 : Math.atan2(e.z - PILE_C.z, e.x - PILE_C.x) + (pl.idx ? 0.25 : -0.25), dir = twoP || !pl.idx ? 1 : -1;
   const orbit = k => {   // k 0..1 along the swing round the sleigh: far and high, closing in and coming down
-    const ease = 1 - Math.pow(1 - k, 2), a = aEnd - (1 - ease) * Math.PI * 1.5 * (pl.idx ? -1 : 1), r = 32 - 19 * ease;
+    const ease = 1 - Math.pow(1 - k, 2), a = aEnd - (1 - ease) * Math.PI * 1.5 * dir, r = 32 - 19 * ease;
     return _ip.set(PILE_C.x + Math.cos(a) * r, RY + 14 - 7.5 * ease, PILE_C.z + Math.sin(a) * r);
   };
   const look = _ip2.copy(PILE_C); look.y += 1.5;
@@ -2293,8 +2351,9 @@ const rp = createPlayers({
   onPause: () => { try { document.exitPointerLock?.(); } catch (e) {} },
   onState: st => { state = st; if (st === 'menu' && intro) { intro = null; document.body.classList.remove('intro'); } },
   controlsExtra: () => `<div class="keys gfxrow"><b>Graphics:</b> ${['auto', '0', '1', '2', '3'].map(v => `<button class="seg sm ${gfxMode === v ? 'on' : ''}" data-a="gfx" data-v="${v}">${v === 'auto' ? 'Auto' + (gfxMode === 'auto' && gfxLvl ? ' (now ' + GFX[gfxLvl].name + ')' : '') : GFX[+v].name}</button>`).join('')}
-      <br><small>Auto lowers the detail by itself if the game runs slowly.</small></div>`,
-  onControls: (a, b) => { if (a === 'gfx') setGfx(b.dataset.v); },
+      <br><small>Auto lowers the detail by itself if the game runs slowly.</small></div>
+    <div class="keys gfxrow"><b>Full screen:</b> <button class="seg sm on" data-a="fskey">${fsWait ? 'Press a key…' : keyName(fsKey)}</button> <small>click, then press the key you want</small></div>`,
+  onControls: (a, b) => { if (a === 'gfx') setGfx(b.dataset.v); else if (a === 'fskey') { fsWait = true; fsLabel(); } },
 });
 function clearField() {
   for (const N of naughties) scene.remove(N.g); naughties.length = 0;
@@ -2364,6 +2423,18 @@ function showResults(reason) {
 const parentDoc = () => { try { return rp.inArcade ? window.parent.document : null; } catch (e) { return null; } };
 const isFull = () => !!(document.fullscreenElement || parentDoc()?.fullscreenElement);
 const fullLabel = () => isFull() ? '⤡ Exit full screen' : '⛶ Full screen';
+// the full-screen key (F unless you change it in 🎮 Controls); Esc still leaves full screen as usual
+let fsKey = store.get('fskey', 'KeyF'), fsWait = false;
+const fsLabel = () => setTimeout(() => document.querySelectorAll('#card [data-a="fskey"]').forEach(b => b.textContent = fsWait ? 'Press a key…' : keyName(fsKey)));   // (after the menu redraws)
+function keyName(code) { return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ').replace(/([a-z])([A-Z])/g, '$1 $2'); }
+addEventListener('keydown', e => {
+  if (fsWait) {   // choosing a new key in the Controls menu
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.code !== 'Escape') { fsKey = e.code; store.set('fskey', fsKey); }
+    fsWait = false; fsLabel(); return;
+  }
+  if (e.code === fsKey && !e.repeat && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) { e.preventDefault(); toggleFull(); }
+}, true);
 function toggleFull() {
   const pd = parentDoc(), btn = pd && pd.getElementById('btnGameFull');
   if (btn) { btn.click(); return; }
@@ -2541,10 +2612,11 @@ function frame(t) {
     pl.nextSlime.scale.setScalar(0.034 * (1 + Math.sin(t / 1000 * 9) * 0.1));
   }
   // draw: one view in 1 player, two halves in 2 players; each player sees the other's gun, not their own
-  const H = innerHeight, n = state === 'menu' ? 1 : rp.count;
+  const H = innerHeight, shared = !!intro && twoP && intro.t < INTRO.dur * 0.72, n = state === 'menu' || shared ? 1 : rp.count;   // co-op intro: one picture until it splits
+  if (document.body.classList.contains('introOne') !== shared) document.body.classList.toggle('introOne', shared);
   renderer.setScissorTest(true);
   for (let i = 0; i < n; i++) {
-    const pl = players[i], v = vpOf(i);
+    const pl = players[i], v = shared ? { x: 0, y: 0, w: innerWidth, h: H } : vpOf(i);
     for (const o of players) { const oq = !!quest && o.idx === quest.pi; o.gun.root.visible = !!((o.idx === 0 || twoP) && (o !== pl || state === 'menu' || oq || (intro && intro.t < INTRO.dur * 0.93))); o.vm.visible = o === pl && o.adsT < 0.35 && state === 'play' && !oq && !(intro && intro.t < INTRO.dur * 0.93); }
     snow.position.set(pl.cam.position.x, RY - 10, pl.cam.position.z);
     pl.cam.aspect = v.w / v.h; pl.cam.updateProjectionMatrix();
