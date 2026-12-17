@@ -209,7 +209,7 @@ const DECK_Y = RY + 0.15;               // the top of the ridge
 const SLIME = { r: 0.32, speed: 55, g: 4.0, life: 3.5, cool: 0.32, rapid: 0.08, hit: 0.45 };   // big slow-ish globs; hold Fire for 3 a second
 const FLAK = { n: 6, r: 0.24, speed: 60, g: 4.9, life: 2.2, fuse: 4, R: 9, self: 8, selfHit: 0.15 };   // fireworks: burst within 4 m of a naughty, blast everything within 9 m; within 8 m of the sleigh they singe the presents
 const POWER = { rapid: 10, triple: 10 }, POWER_CHANCE = 0.16;   // power-ups last 10 s; about 1 naughty in 6 carries one
-const NEEDLE = { slay: 0.045, steal: 0.09 };   // needle runs -1 (NAUGHTY) to +1 (NICE): about 23 slimed to save Christmas, 12 stolen to ruin it; 2 slimed undo 1 stolen
+const NEEDLE = { slay: 0.03, steal: 0.09 };   // needle runs -1 (NAUGHTY) to +1 (NICE): about 34 slimed to save Christmas, 12 stolen to ruin it; 3 slimed undo 1 stolen
 const PTS = { para: 100, jet: 150, ground: 150, thief: 300, flakMulti: 100, saved: 5000, perSec: 25, perPresent: 100, blocked: 25,
   deliver: 1000, deliverPerM: 15, wrongChimney: 250, rim: 100 };
 const store = { get(k, d) { try { const v = localStorage.getItem(KEY + '.' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(KEY + '.' + k, v); } catch (e) {} } };
@@ -2651,7 +2651,10 @@ function frame(t) {
 }
 
 // the title card's 2 Players button reads "2-player co-op" in this game (the kit's file is shared, so relabel it here)
-new MutationObserver(() => { const b = document.querySelector('#card .rxp-modes button[data-m="2"]'); if (b && b.textContent !== '2-player co-op') b.textContent = '2-player co-op'; })
+const CTL_LINE = 'Best played with <b>Rexy Wheels</b>, but you can also use a <b>mouse</b>, <b>gamepad</b>, <b>touchscreen</b> or <b>keyboard</b>. 2 players can use any mix of these, even <b>two people on the same touchscreen or gamepad</b>.';
+new MutationObserver(() => { const b = document.querySelector('#card .rxp-modes button[data-m="2"]'); if (b && b.textContent !== '2-player co-op') b.textContent = '2-player co-op';
+  const li = document.querySelector('#card li[data-i="🎮"]'); if (li && li.innerHTML !== CTL_LINE) li.innerHTML = CTL_LINE;  // our own words for the controls line (Rob)
+})
   .observe(document.getElementById('card'), { childList: true, subtree: true });
 makeSleigh();
 makePlayer(0); setMode(false);
