@@ -829,8 +829,42 @@ function makeSleigh() {
       p.rotation.y = rnd(-0.35, 0.35); p.rotation.z = rnd(-0.08, 0.08); g.add(p); PILE.push({ m: p, gone: false });
     }
   });
+  { // proper sleigh bits: a padded green seat back, gold scrolls on the sides, and the shafts the reindeer were hitched to
+    const velvet = std(0x1e6a34, { roughness: 0.85, emissive: 0x0c3a1a });
+    g.add(mesh(new THREE.BoxGeometry(1.7, 0.85, 0.16), velvet, 0, 1.55, -0.98));
+    for (let i = 0; i < 3; i++) g.add(mesh(new THREE.SphereGeometry(0.05, 8, 6), sTrim, (i - 1) * 0.5, 1.6, -0.89));
+    for (const x of [-1.0, 1.0]) for (const [y, z, r] of [[0.85, 0.35, 0.3], [1.35, -0.55, 0.22], [0.8, 1.45, 0.18]]) {
+      const sc = mesh(new THREE.TorusGeometry(r, 0.035, 6, 20, Math.PI * 1.6), sTrim, x * 1.03, y, z); sc.rotation.y = Math.PI / 2; sc.rotation.x = r * 4; g.add(sc);
+    }
+    const shaft = std(0x7a4a24, { roughness: 0.6, emissive: 0x2a1408 });
+    for (const [x, len, snap] of [[-0.62, 1.9, 0], [0.62, 1.1, 1]]) {   // the right-hand shaft snapped in the crash
+      const p0 = new THREE.Vector3(x, 0.45, 2.0), p1 = new THREE.Vector3(x * 0.9, 0.2, 2.0 + len);
+      const m = mesh(cyl(0.045, 0.05, len, 8), shaft); m.position.copy(p0).lerp(p1, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize()); g.add(m);
+      if (!snap) { const tip = mesh(new THREE.SphereGeometry(0.07, 8, 6), sTrim); tip.position.copy(p1); g.add(tip); }
+      else { const splint = mesh(new THREE.ConeGeometry(0.05, 0.18, 5), shaft); splint.position.copy(p1); splint.quaternion.copy(m.quaternion); g.add(splint); }
+    }
+  }
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   g.updateMatrixWorld(true);
+  { // the reindeer's reins: they run from the sleigh up the ridge and hang over the end of the roof, snapped, with their bells still on
+    const leather = std(0x6a3a1c, { roughness: 0.7, emissive: 0x2a1206 }), gold = std(0xffc93c, { roughness: 0.25, metalness: 0.8, emissive: 0xd09a20 });
+    const red = std(0xb40f22, { roughness: 0.45, emissive: 0x7a0a18 });
+    const EDGE = HOME.w / 2;
+    // they go round THE chimney (one side or the other), then on to the end of the roof
+    [[-0.5, -0.32, -1.15, 2.6, 0], [0.05, 0.02, -1.4, 3.4, 1], [0.5, 0.36, 1.2, 2.1, 2]].forEach(([lx, z, zc, drop, k]) => {
+      const st = g.localToWorld(new THREE.Vector3(lx * 0.9, 0.5, 2.15));
+      const on = (x, zz = z) => new THREE.Vector3(x, groundAt(x, zz) + 0.05, zz);
+      const pts = [st, on(st.x + 0.9), on(CHIM.x - 1.5, (z + zc) / 2), on(CHIM.x - 0.4, zc), on(CHIM.x + 0.6, zc), on(CHIM.x + 1.6, (z + zc) / 2), on(EDGE - 0.4), new THREE.Vector3(EDGE + 0.08, groundAt(EDGE - 0.1, z) + 0.04, z),
+        new THREE.Vector3(EDGE + 0.28, groundAt(EDGE - 0.1, z) - drop * 0.45, z + 0.08 * (k - 1)), new THREE.Vector3(EDGE + 0.36 + k * 0.05, groundAt(EDGE - 0.1, z) - drop, z + 0.15 * (k - 1))];
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.045, 6, false), leather));
+      for (let f = 0.12; f < 0.98; f += 0.11) { const b = mesh(new THREE.SphereGeometry(0.075, 8, 6), gold); b.position.copy(curve.getPointAt(f)); b.position.y += 0.03; scene.add(b); }
+      const end = pts[pts.length - 1];
+      if (k === 1) { const collar = mesh(new THREE.TorusGeometry(0.32, 0.08, 8, 20), red); collar.position.copy(end).add(new THREE.Vector3(0.05, -0.3, 0)); collar.rotation.y = Math.PI / 2 + 0.3; scene.add(collar);
+        for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, b = mesh(new THREE.SphereGeometry(0.07, 8, 6), gold); b.position.copy(collar.position).add(new THREE.Vector3(Math.sin(a) * 0.06, Math.cos(a) * 0.32, Math.sin(a) * 0.32)); scene.add(b); } }
+      else { const frayed = mesh(new THREE.ConeGeometry(0.07, 0.2, 5), leather); frayed.position.copy(end); frayed.position.y -= 0.08; frayed.rotation.x = Math.PI; scene.add(frayed); }
+    });
+  }
   PILE_C.copy(g.localToWorld(new THREE.Vector3(0, 1.75, 0.3)));
   // a few more spilled on the roof beside the sleigh
   for (let k = 0; k < 9; k++) {
@@ -1605,7 +1639,15 @@ const SPLAT_IMGS = Array.from({ length: 6 }, () => {
   return c;
 });
 function splatPlayer(pl) {
-  pl.splats.push({ x: Math.max(0.06, Math.min(0.94, 0.5 + gauss() * 0.2)), y: Math.max(0.08, Math.min(0.92, 0.5 + gauss() * 0.18)),
+  // from the outside in: the first splats land round the edges, later ones creep towards the middle, so you can see to aim for as long as possible
+  const d0 = Math.max(0.03, 0.47 - pl.splats.length * 0.03);
+  let bx = 0.5, by = 0.5, best = -1;
+  for (let k = 0; k < 18; k++) {   // of a few spots at about this distance from the middle, take the one furthest from the splats already there
+    const a = rnd(0, Math.PI * 2), d = Math.min(0.5, d0 + rnd(0, 0.12 + Math.max(0, pl.splats.length - 14) * 0.06)), x = 0.5 + Math.cos(a) * d, y = 0.5 + Math.sin(a) * d;
+    let gap = 9; for (const o of pl.splats) gap = Math.min(gap, Math.hypot(o.x - x, o.y - y));
+    if (gap > best) { best = gap; bx = x; by = y; }
+  }
+  pl.splats.push({ x: Math.max(0.04, Math.min(0.96, bx)), y: Math.max(0.05, Math.min(0.95, by)),
     r: rnd(SPLAT.r[0], SPLAT.r[1]), age: 0, grow: 0, img: SPLAT_IMGS[(Math.random() * SPLAT_IMGS.length) | 0], rot: rnd(-0.4, 0.4) });
   pl.coverT = 0; sfx.splat(0.45); pl.shake = Math.max(pl.shake, 0.5);
   const h = pl.hud.hurt; h.style.setProperty('--hk', 0.8); h.classList.remove('go'); void h.offsetWidth; h.classList.add('go');
