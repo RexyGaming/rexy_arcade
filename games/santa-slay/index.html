@@ -1689,25 +1689,44 @@ function updateSplats(pl, dt) {
   }
   pl.coverT -= dt; if (pl.coverT <= 0) { pl.coverT = 0.2; pl.cover = splatCover(pl); }
 }
-// a glass shield round each cannon's ring sight, showing that player's splats in the same pattern as on their screen
-// (you can see your team-mate's in 2 players)
+// a see-through armour shield on each cannon, shaped like an old anti-aircraft gun's: a tall middle plate with
+// clipped top corners and a notch for the barrel, and two wings angled back. The ring sight stands in front of it.
+// It shows that player's splats in the same pattern as on their screen (you see your team-mate's in 2 players).
+const VIS = { x0: -0.27, x1: 0.27, y0: -0.07, y1: 0.5, cx: 0, cy: 0.215 };   // the middle plate (gun units); the splat pattern is centred on the sight
 function makeVisor(pl) {
-  const cv = document.createElement('canvas'); cv.width = 160; cv.height = 170;
+  const cv = document.createElement('canvas'); cv.width = 150; cv.height = 160;
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.34), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  m.position.set(0, 0.215, -0.29); m.visible = false; pl.gun.slide.add(m);
-  pl.visor = { cv, tex, m, t: 0, n: -1 };
+  const glass = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const wingM = new THREE.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+  const rim = new THREE.LineBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.85 });
+  const { x0, x1, y0, y1 } = VIS, sh = new THREE.Shape();
+  sh.moveTo(-0.11, y1); sh.lineTo(0.11, y1); sh.lineTo(x1, y1 - 0.13); sh.lineTo(x1, y0 + 0.06); sh.lineTo(0.2, y0);
+  sh.lineTo(0.09, y0); sh.lineTo(0.09, 0.095); sh.lineTo(-0.09, 0.095); sh.lineTo(-0.09, y0);   // the notch the barrel sits in
+  sh.lineTo(-0.2, y0); sh.lineTo(x0, y0 + 0.06); sh.lineTo(x0, y1 - 0.13); sh.lineTo(-0.11, y1);
+  const geo = new THREE.ShapeGeometry(sh), pos = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - x0) / (x1 - x0), (pos.getY(i) - y0) / (y1 - y0));
+  const g = new THREE.Group(); g.position.set(0, 0, -0.17); pl.gun.slide.add(g);
+  const plate = new THREE.Mesh(geo, glass); g.add(plate);
+  g.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(sh.getPoints()), rim));
+  for (const sd of [-1, 1]) {   // the wings: lower and wider, swept back towards the gunner
+    const w = new THREE.Shape(); w.moveTo(0, 0.2); w.lineTo(0.17, 0.12); w.lineTo(0.2, -0.16); w.lineTo(0.05, -0.2); w.lineTo(0, -0.12); w.lineTo(0, 0.2);
+    const wg = new THREE.Group(); wg.position.set(sd * x1, y0 + 0.17, 0); wg.rotation.y = sd * -0.55; wg.scale.x = sd; g.add(wg);
+    wg.add(new THREE.Mesh(new THREE.ShapeGeometry(w), wingM));
+    wg.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(w.getPoints()), rim));
+  }
+  g.visible = false;
+  pl.visor = { cv, tex, m: g, t: 0, n: -1 };
 }
 function updateVisor(pl, dt) {
   const V = pl.visor; V.m.visible = twoP && state !== 'menu'; if (!V.m.visible) return;
   V.t -= dt; if (V.t > 0) return; V.t = 0.15;
   if (!pl.splats.length && V.n === 0) return; V.n = pl.splats.length;
   const g = V.cv.getContext('2d'), w = V.cv.width, h = V.cv.height, md = Math.min(w, h);
-  g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(210,235,255,.13)'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(255,201,60,.7)'; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4);
+  g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(210,235,255,.16)'; g.fillRect(0, 0, w, h);
+  const ox = (VIS.cx - VIS.x0) / (VIS.x1 - VIS.x0) * w, oy = (1 - (VIS.cy - VIS.y0) / (VIS.y1 - VIS.y0)) * h, sc = h * 0.95;   // the screen's middle sits on the sight
   for (const s of pl.splats) {
-    const r = s.r * md * s.grow, S = r / 0.34;
-    g.globalAlpha = 0.95 * splatAlpha(s); g.save(); g.translate(s.x * w, s.y * h); g.rotate(s.rot); g.drawImage(s.img, -S / 2, -S / 2, S, S); g.restore();
+    const r = s.r * sc * s.grow, S = r / 0.34;
+    g.globalAlpha = 0.95 * splatAlpha(s); g.save(); g.translate(ox + (s.x - 0.5) * sc, oy + (s.y - 0.5) * sc); g.rotate(s.rot); g.drawImage(s.img, -S / 2, -S / 2, S, S); g.restore();
   }
   g.globalAlpha = 1; V.tex.needsUpdate = true;
 }
@@ -1732,27 +1751,31 @@ function drawSplats(pl) {
 //  behind. Pan turns, tilt moves the crosshair in and out (the cannon works out the near-vertical angle for you),
 //  and the wind blows the presents off course. Get each one down the chimney that's flashing.
 // =====================================================================
-const SACK = { g: new THREE.Group(), pos: new THREE.Vector3(), used: false };
-{
-  const g = SACK.g, sackM = std(0x8a5a2a, { roughness: 0.95, emissive: 0x2a1a08 });
+function makeSack(x, z, ry) {
+  const S = { g: new THREE.Group(), pos: new THREE.Vector3(), used: false };
+  const g = S.g, sackM = std(0x8a5a2a, { roughness: 0.95, emissive: 0x2a1a08 });
   const body = mesh(new THREE.SphereGeometry(0.75, 16, 12), sackM, 0, 0.7, 0); body.scale.set(1, 1.1, 0.9); g.add(body);
   g.add(mesh(cyl(0.32, 0.5, 0.35, 14), sackM, 0, 1.5, 0));
   const tie = mesh(new THREE.TorusGeometry(0.34, 0.06, 8, 18), GOLD, 0, 1.42, 0); tie.rotation.x = Math.PI / 2; g.add(tie);
   [[0, 1.78, 0, 0.42, 0], [-0.22, 1.7, 0.12, 0.34, 2], [0.24, 1.72, -0.1, 0.3, 3]].forEach(([x, y, z, s, k]) => { const p = makePresent(k); p.scale.setScalar(s); p.position.set(x, y, z); p.rotation.set(rnd(-.3, .3), rnd(0, 3), rnd(-.3, .3)); g.add(p); });
   const glow = glowSprite(0xffd040, 5, 0.6); glow.position.y = 1.1; g.add(glow);
   g.add(bulbs(Array.from({ length: 12 }, (_, i) => { const a = i / 12 * Math.PI * 2; return [Math.cos(a) * 0.78, 0.55 + Math.sin(i * 1.7) * 0.15, Math.sin(a) * 0.7]; }), 0.4, [[1, .85, .3], [1, .25, .25], [.3, 1, .4]]));
-  const x = -7.4, z = 1.6; g.position.set(x, groundAt(x, z) - 0.1, z); g.rotation.set(0.35, 0.5, 0);
+  g.position.set(x, groundAt(x, z) - 0.1, z); g.rotation.set(0.35 * Math.sign(z), ry, 0);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   scene.add(g); g.visible = false; g.updateMatrixWorld(true);
-  SACK.pos.copy(g.localToWorld(new THREE.Vector3(0, 0.9, 0)));
+  S.pos.copy(g.localToWorld(new THREE.Vector3(0, 0.9, 0)));
+  return S;
 }
-const sackOn = () => state === 'play' && !ended && !SACK.used && !quest;
+// one behind P1 (the back of the sleigh); in 2 players another behind P2 (out past the front, by the reins)
+const SACKS = [makeSack(-7.4, 1.6, 0.5), makeSack(5.2, -3.0, 2.4)], SACK = SACKS[0];
+const sackOn = (i = 0) => state === 'play' && !ended && !SACKS[i].used && !quest && (i === 0 || twoP);
 // look at the sack for a moment to start the quest (a gold ring fills round the crosshair)
 const DWELL = 1.3;
 function updateSack(pl, dt) {
-  SACK.g.visible = sackOn() || state === 'menu';
+  const SACK = SACKS[pl.idx], on = sackOn(pl.idx);
+  if (pl.idx === 0) { SACKS[0].g.visible = on || state === 'menu'; SACKS[1].g.visible = sackOn(1); }
   pl.sackLook = false;
-  if (!sackOn()) { pl.dwell = 0; pl.hud.dwell.classList.remove('on'); return; }
+  if (!on) { pl.dwell = 0; pl.hud.dwell.classList.remove('on'); return; }
   if (Math.random() < dt * 8) spark(SACK.pos.x + rnd(-.8, .8), SACK.pos.y + rnd(-.4, 1), SACK.pos.z + rnd(-.8, .8), 0, rnd(0, 1), 0, [1, .85, .3], rnd(0.4, 0.8));
   pl.cam.getWorldDirection(_td); _tq.subVectors(SACK.pos, pl.cam.position); const D0 = _tq.length();
   const look = _tq.dot(_td) / D0 > Math.cos(Math.max(7 * Math.PI / 180, Math.atan2(1.1, D0)));
@@ -1828,7 +1851,7 @@ const qRmax = () => qRange(QUEST.thMin, qYT()) - 0.3, qRmin = () => Math.max(6, 
 function startQuest(pi = 0) {
   const pl = players[pi];
   for (const o of players) { o.dwell = 0; o.hud.dwell.classList.remove('on'); }
-  SACK.used = true; pl.dwell = 0; pl.ads = false;
+  SACKS[pi].used = true; pl.dwell = 0; pl.ads = false;
   for (const s of shots) scene.remove(s.m); shots.length = 0;
   quest = { pi, n: 0, got: 0, pts: 0, az: pl.yaw, r: 30, phase: 'aim', P0: pl.eye.clone(), target: null, tag: '', marks: [], used: new Set(),
     wind: { a: rnd(0, Math.PI * 2), s: rnd(0.3, 0.7), ta: 0, ts: 0.5, t: 0, shown: 0.5 }, cp: new THREE.Vector3(), cl: new THREE.Vector3(), camInit: false, t: 0, fly: null };
@@ -2171,7 +2194,7 @@ const rp = createPlayers({
     ['🎆', 'Some naughties carry <b>power-ups</b>: rapid slime, triple slime, or the <b>bauble launcher</b>: 6 firework baubles that blast every naughty nearby. Not too close to the sleigh!'],
     ['🎚️', 'Every naughty you slime swings the needle to <b>NICE</b>. Every stolen present swings it to <b>NAUGHTY</b>. Get to NICE to <b>save Christmas</b> (big bonus). Hit NAUGHTY and it’s ruined. <b>3 minutes</b> till dawn.'],
     ['🟣', 'After a minute the naughties <b>shoot back</b> with purple slime. Each splat gunks up your view. Get <b>completely slimed</b> and it’s game over! Slime their globs out of the air.'],
-    ['🎁', '<b>Bonus:</b> look at the <b>sack of presents</b> for the <b>Present Delivery Quest</b>: lob presents down the town’s chimneys. Mind the wind! In 2-player, whoever looks at it launches; the other defends you both, and slimes any naughty that tries to <b>snatch a present in mid-air</b>.'],
+    ['🎁', '<b>Bonus:</b> look at the <b>sack of presents</b> for the <b>Present Delivery Quest</b>: lob presents down the town’s chimneys. Mind the wind! In 2-player, you get <b>a sack each</b>, so the quest comes round twice: whoever looks at theirs launches, the other defends you both. Watch out: in 2-player, naughties can <b>snatch presents in mid-air</b>. Clear the sky along the present’s path before you launch!'],
     ['👥', '<b>2-player co-op</b>: two cannons on one sleigh. The minimap’s clock helps: “naughty at 3 o’clock!” You go on the 2-player board as a pair.'],
   ],
   menuExtra: () => `<div class="ssopts"><span class="grp"><b>Difficulty</b>${Object.keys(DIFF).map(d => `<button class="seg sm ${diff === d ? 'on' : ''}" data-m="d:${d}">${DIFF[d].name}</button>`).join('')}</span>
@@ -2198,7 +2221,7 @@ function clearField() {
   for (const s of shots) scene.remove(s.m); shots.length = 0;
   for (const s of eshots) scene.remove(s.m); eshots.length = 0;
   Object.assign(DIR, { para: 2.5, jet: 0, ground: 0, n: 0, gotPower: false, warned: -99, armed: false });
-  SACK.used = false; if (quest) leaveQuest();
+  for (const S of SACKS) S.used = false; if (quest) leaveQuest();
 }
 function startRound(two) {
   setMode(two); resetPlayers(); clearField(); resetPile();
@@ -2218,13 +2241,13 @@ function endRound(reason) {
   if (reason === 'saved') {   // every naughty left bursts into glitter
     banner('🎄 CHRISTMAS IS SAVED! 🎄', true); sfx.win(); sfx.bells(0.15);
     for (const N of [...naughties]) if (!N.dead && N.mode !== 'demo') { glitter(N.b.getWorldPosition(new THREE.Vector3()), 120, 7); removeN(N); }
-    setTimeout(() => showResults('saved'), 2200);
+    setTimeout(() => showResults('saved'), 900);
   } else if (reason === 'dawn') {
     banner('Dawn! The naughties run off', true); sfx.win();
     for (const N of naughties) if (!N.dead && N.mode !== 'demo') { N.mode = 'flee'; N.chute.visible = false; N.v.set(0, 4, 0); }
-    setTimeout(() => showResults('dawn'), 2600);
-  } else if (reason === 'slimed') { banner('SLIMED OUT!'); sfx.lose(); setTimeout(() => showResults('slimed'), 2000); }
-  else { banner('Christmas is RUINED!'); sfx.lose(); setTimeout(() => showResults('ruined'), 2000); }
+    setTimeout(() => showResults('dawn'), 900);
+  } else if (reason === 'slimed') { banner('SLIMED OUT!'); sfx.lose(); setTimeout(() => showResults('slimed'), 900); }
+  else { banner('Christmas is RUINED!'); sfx.lose(); setTimeout(() => showResults('ruined'), 900); }
   updateHUD();
 }
 function rating(s) {
@@ -2238,7 +2261,7 @@ function showResults(reason) {
   const top = twoP ? teamScore() : players[0].score;
   if (top > best) try { localStorage.setItem(bestKey, String(top)); } catch (e) {}
   const S = pl => pl.stats;
-  const line = pl => `<div class="stat">${twoP ? `<b>${pl.name}</b> · ` : ''}🪂 ${S(pl).para} · 🎒 ${S(pl).jet} · 🧗 ${S(pl).ground} · 🎁 ${S(pl).thieves} thieves · 🎆 ${S(pl).flak}${S(pl).blocked ? ` · 🛡️ ${S(pl).blocked}` : ''}${S(pl).delivered || SACK.used && !twoP ? ` · 📬 ${S(pl).delivered} delivered` : ''}${pl.bonus ? ` · bonus ${fmtN(pl.bonus)}` : ''}</div>
+  const line = pl => `<div class="stat">${twoP ? `<b>${pl.name}</b> · ` : ''}🪂 ${S(pl).para} · 🎒 ${S(pl).jet} · 🧗 ${S(pl).ground} · 🎁 ${S(pl).thieves} thieves · 🎆 ${S(pl).flak}${S(pl).blocked ? ` · 🛡️ ${S(pl).blocked}` : ''}${S(pl).delivered || SACKS[pl.idx].used ? ` · 📬 ${S(pl).delivered} delivered` : ''}${pl.bonus ? ` · bonus ${fmtN(pl.bonus)}` : ''}</div>
     <div class="stat">${twoP ? pl.name + ' scored' : 'Score'}: <b class="bill">0</b></div>`;
   const slimed = pl => S(pl).para + S(pl).jet + S(pl).ground;
   const most = twoP ? (slimed(a) === slimed(b) ? 'Dead level: perfect teamwork!' : `🏅 ${slimed(a) > slimed(b) ? 'Player 1' : 'Player 2'} slimed the most naughties!`) : '';
@@ -2451,7 +2474,7 @@ if (gfxLvl) applyGfx(gfxLvl);
 {
   const tmp = [makeNaughty('para', 'baubles').g, makeNaughty('jet', 'rapid').g, makeNaughty('ground', 'triple').g, makePresent(), makeSlimeShot(), makeFlakShot(), makeEnemyShot()];
   { const N = makeNaughty('para'); N.core.material = N_DAZED; tmp.push(N.g); }
-  SACK.g.visible = BEACON.visible = AIM_RING.visible = Q_PRESENT.visible = true;   // (hidden again by the game straight after)
+  SACKS[1].g.visible = SACK.g.visible = BEACON.visible = AIM_RING.visible = Q_PRESENT.visible = true;   // (hidden again by the game straight after)
   // put them right in front of the camera on the roof (so their shadows get set up too), draw one frame, then take them away
   tmp.forEach((o, i) => { o.position.set(PILE_C.x + 4 + i * 1.5, RY + 1, (i % 2 ? 1 : -1) * 2); o.traverse(c => { c.visible = true; if (c.isMesh || c.isPoints || c.isSprite) c.frustumCulled = false; }); scene.add(o); });
   fireball(new THREE.Vector3(0, -50, 0), 0.3); puff(new THREE.Vector3(0, -50, 0), 0xffffff, 0.3, 0.2);
@@ -2471,7 +2494,7 @@ window.SS = { get state() { return state; }, renderer, players, rp, naughties, s
   start: n => rp.start(+n || 1), endRound, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   get needle() { return needle; }, set needle(v) { needle = v; }, pileLeft,
   spawnPara, spawnJet, spawnGround, slay: (N, i = 0) => slay(N, players[i], N.b.getWorldPosition(new THREE.Vector3()), 'slime'),
-  power: (k = 'baubles', i = 0) => givePower(players[i], k, players[i].eye.clone()), teamScore, eshots, SACK, startQuest, get quest() { return quest; }, qLaunch, qSimulate, qSolve, qRange, splatPlayer: (i = 0) => splatPlayer(players[i]),
+  power: (k = 'baubles', i = 0) => givePower(players[i], k, players[i].eye.clone()), teamScore, eshots, SACK, SACKS, startQuest, get quest() { return quest; }, qLaunch, qSimulate, qSolve, qRange, splatPlayer: (i = 0) => splatPlayer(players[i]),
   get diff() { return diff; }, set diff(v) { diff = v; }, get tips() { return tipsOn; }, set tips(v) { tipsOn = v; }, armNaughty, naughtyShoot, arc: ARC, postRun, setAds(v, i = 0) { players[i].forceAds = v; }, targets, groundAt };
 </script>
 </body>
