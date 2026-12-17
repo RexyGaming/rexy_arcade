@@ -56,6 +56,11 @@ body.two #dial .team{display:block}
   text-shadow:0 0 18px #ff3b4e,0 3px 0 #7e0a1c}
 #banner.green{color:#e6ffe9;text-shadow:0 0 18px #3bdc6a,0 3px 0 #0f3d22}
 #banner.show{animation:ban 2.4s ease-out forwards}
+#introSkip{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);display:none;z-index:6;pointer-events:none;text-align:center;color:#fff3c4;font:600 15px Fredoka,sans-serif;text-shadow:0 2px 4px #000}
+#introSkip .bar{width:160px;height:5px;margin:6px auto 0;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden}
+#introSkip .bar i{display:block;height:100%;width:0;background:#7dff9a}
+body.intro #introSkip{display:block}
+body.intro .pane, body.intro #dial{opacity:0}
 @keyframes ban{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}10%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}18%{transform:translate(-50%,-50%) scale(1)}82%{opacity:1}100%{opacity:0;transform:translate(-50%,-70%) scale(1)}}
 /* each player's pane (made by the template): crosshair, scope, score and hearts */
 .pane{--s:min(84vh,84vw)}
@@ -181,6 +186,7 @@ body.quest:not(.two) #dial,body.quest:not(.two) #roofWarn,.pane.inq .cross,.pane
   </div>
   <div id="roofWarn">⚠️ NAUGHTIES ON ROOF!</div>
   <div id="banner"></div>
+  <div id="introSkip">Hold Fire to skip<div class="bar"><i></i></div></div>
 </div>
 <!-- the menu card (#overlay / #card) is made by rexy-players.js -->
 
@@ -208,9 +214,9 @@ const PTS = { para: 100, jet: 150, ground: 150, thief: 300, flakMulti: 100, save
 const store = { get(k, d) { try { const v = localStorage.getItem(KEY + '.' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(KEY + '.' + k, v); } catch (e) {} } };
 // difficulty (chosen on the title card): how many naughties, how fast, how often they shoot back, and what points are worth
 const DIFF = {
-  easy:   { name: 'Easy',   cap: [3, 3],  every: 2.1,  speed: 0.68, ground: 1, jetFrom: 55, fire: [9, 13], miss: 1.5, pts: 0.6, assist: 6 },
-  normal: { name: 'Normal', cap: [4, 7],  every: 1.4,  speed: 0.88, ground: 2, jetFrom: 40, fire: [5, 8],  miss: 1.15, pts: 1, assist: 4.5 },
-  hard:   { name: 'Hard',   cap: [5, 13], every: 1,    speed: 1,    ground: 3, jetFrom: 35, fire: [3.5, 6], miss: 0.9, pts: 1.4, assist: 2.5 },
+  easy:   { name: 'Easy',   cap: [3, 3],  every: 2.1,  speed: 0.68, ground: 1, jetFrom: 55, fire: [9, 13], miss: 1.5, pts: 0.6, assist: 6, flee: 0.6 },
+  normal: { name: 'Normal', cap: [4, 7],  every: 1.4,  speed: 0.88, ground: 2, jetFrom: 40, fire: [5, 8],  miss: 1.15, pts: 1, assist: 4.5, flee: 0.8 },
+  hard:   { name: 'Hard',   cap: [5, 13], every: 1,    speed: 1,    ground: 3, jetFrom: 35, fire: [3.5, 6], miss: 0.9, pts: 1.4, assist: 2.5, flee: 1 },
 };
 let diff = store.get('diff', 'normal'); if (!DIFF[diff]) diff = 'normal';
 let tipsOn = store.get('tips', '1') !== '0';   // labels & tips (names over naughties, hints)
@@ -1359,7 +1365,7 @@ function updateNaughties(dt0) {
         break;
       }
       case 'flee': {   // a jetpack-naughty with a present: off and away, fast
-        _tmp.subVectors(p, PILE_C); _tmp.y = 0; _tmp.setLength(24); _tmp.y = 7;
+        _tmp.subVectors(p, PILE_C); _tmp.y = 0; _tmp.setLength(24 * D().flee); _tmp.y = 7 * D().flee;   // slower getaways on the easier levels
         N.v.lerp(_tmp, Math.min(1, dt * 2)); p.addScaledVector(N.v, dt);
         _tmp.copy(p).add(N.v); N.g.lookAt(_tmp); N.b.rotation.x = 0.5;
         if (p.distanceTo(PILE_C) > 95) escaped(N);
@@ -1368,12 +1374,30 @@ function updateNaughties(dt0) {
       case 'dash': {   // a para- or ground-naughty with a present: down the roof to the gutter...
         const tz = N.side * (HOME.d / 2 + 0.4), dz = tz - p.z, dx = Math.max(-HOME.w / 2 + 0.6, Math.min(HOME.w / 2 - 0.6, p.x)) - p.x;
         face(N, dx, dz); walkAnim(N, t, 20);
-        const L = Math.hypot(dx, dz), st = Math.min(L, 4.6 * dt); if (L > 1e-3) { p.x += dx / L * st; p.z += dz / L * st; }
+        const L = Math.hypot(dx, dz), st = Math.min(L, 4.6 * D().flee * dt); if (L > 1e-3) { p.x += dx / L * st; p.z += dz / L * st; }
         p.y = groundAt(p.x, p.z);
-        if (Math.abs(p.z) >= HOME.d / 2 + 0.3) {   // ...and off it, with a little parachute
+        if (Math.abs(p.z) >= HOME.d / 2 + 0.3 && N.kind === 'ground') {   // a ground-naughty jumps off and legs it across the town
+          N.mode = 'leap'; N.v.set(rnd(-1.5, 1.5), 4, N.side * 5.5 * D().flee); N.t = 0; sfx.pop();
+        } else if (Math.abs(p.z) >= HOME.d / 2 + 0.3) {   // ...and off it, with a little parachute
           N.mode = 'glide'; N.chute.visible = true; N.chute.scale.setScalar(0.05);
-          N.v.set(0, 0, N.side * 1).setLength(8.5); N.v.y = -1.2; N.v.x += rnd(-2, 2); sfx.pop();
+          N.v.set(0, 0, N.side * 1).setLength(8.5 * D().flee); N.v.y = -1.2; N.v.x += rnd(-2, 2); sfx.pop();
         }
+        break;
+      }
+      case 'leap': {   // off the gutter: a jump down onto whatever's below
+        N.v.y -= 9.82 * dt; p.addScaledVector(N.v, dt); N.b.rotation.x = -0.3;
+        N.arms[0].rotation.x = -2.2; N.legs[0].rotation.x = 0.6; N.legs[1].rotation.x = -0.4;
+        const gy = groundAt(p.x, p.z); if (p.y <= gy && N.v.y < 0) { p.y = gy; N.mode = 'getaway'; N.b.rotation.x = 0; N.wob = rnd(0, 6); }
+        break;
+      }
+      case 'getaway': {   // across the rooftops and streets with the present, zig-zagging: still time to slime it
+        const ax = p.x - PILE_C.x, az = p.z - PILE_C.z, L = Math.hypot(ax, az) || 1;
+        const wig = Math.sin(N.t * 1.3 + N.wob) * 0.6, dx = ax / L - az / L * wig, dz = az / L + ax / L * wig, Lw = Math.hypot(dx, dz);
+        const sp = 6.5 * D().flee; p.x += dx / Lw * sp * dt; p.z += dz / Lw * sp * dt;
+        const gy = groundAt(p.x, p.z);   // up onto a roof in a bound, or drop down off one
+        if (gy > p.y) { p.y = Math.min(gy, p.y + 14 * dt); } else { N.v.y = (p.y - gy > 0.3) ? N.v.y - 9.82 * dt : 0; p.y = Math.max(gy, p.y + N.v.y * dt); }
+        face(N, dx, dz); walkAnim(N, t, 22);
+        if (L > 60) escaped(N);
         break;
       }
       case 'glide': {
@@ -1768,7 +1792,7 @@ function makeSack(x, z, ry) {
 }
 // one behind P1 (the back of the sleigh); in 2 players another behind P2 (out past the front, by the reins)
 const SACKS = [makeSack(-7.4, 1.6, 0.5), makeSack(5.2, -3.0, 2.4)], SACK = SACKS[0];
-const sackOn = (i = 0) => state === 'play' && !ended && !SACKS[i].used && !quest && (i === 0 || twoP);
+const sackOn = (i = 0) => state === 'play' && !ended && !intro && !SACKS[i].used && !quest && (i === 0 || twoP);
 // look at the sack for a moment to start the quest (a gold ring fills round the crosshair)
 const DWELL = 1.3;
 function updateSack(pl, dt) {
@@ -2063,8 +2087,9 @@ function drawQuestMap() {
   const g = cv.getContext('2d'), t = performance.now() / 1000, u = dpr;
   g.fillStyle = '#081230'; g.fillRect(0, 0, W, H);
   // the mission briefing runs down the outside edge (left for the left-hand player, right for the right-hand one); the map fills the rest
-  const SW = Math.round(Math.max(150 * u, Math.min(250 * u, W * 0.34))), onRight = twoP && q.pi === 1, mx0 = onRight ? 0 : SW, MW = W - SW;
-  const cx = mx0 + MW / 2, cy = H / 2, Rp = Math.max(60 * u, Math.min(MW, H) / 2 - 6 * u), Rw = qRmax() + 6, k = (Rp - 22 * u) / Rw;
+  // the map fills the panel; the briefing sits in the corners round it, on the outside edge (left for P1, right for P2)
+  const onRight = twoP && q.pi === 1, sq = Math.max(W, H) / Math.min(W, H) < 1.3;
+  const cx = W / 2, cy = H / 2, Rp = Math.max(60 * u, Math.min(W, H) / 2 * (sq ? 0.86 : 0.97)), Rw = qRmax() + 6, k = (Rp - 22 * u) / Rw;
   const s = Math.sin(q.az), c = Math.cos(q.az);
   const toMap = (x, z) => { const dx = x - q.P0.x, dz = z - q.P0.z; return [cx + (dx * c - dz * s) * k, cy + (dx * s + dz * c) * k]; };
   g.save(); g.beginPath(); g.arc(cx, cy, Rp, 0, 7); g.clip();
@@ -2106,46 +2131,51 @@ function drawQuestMap() {
   g.strokeStyle = '#ffc93c'; g.lineWidth = 3 * u; g.beginPath(); g.arc(cx, cy, Rp, 0, 7); g.stroke();
   clockFace(g, cx, cy, Rp - 10 * u, q.az, u, 12);
   g.fillStyle = '#c8102e'; g.beginPath(); g.moveTo(cx, cy - 10 * u); g.lineTo(cx + 7 * u, cy + 7 * u); g.lineTo(cx, cy + 3 * u); g.lineTo(cx - 7 * u, cy + 7 * u); g.fill();
-  drawBriefing(g, onRight ? W - SW : 0, SW, H, u, c, s, t);
+  drawBriefing(g, W, H, u, cx, cy, Rp, onRight, c, s, t);
 }
-// the PDQ mission briefing: a column of dossier lines, then the score so far, the wind gauge, and how to play
-function drawBriefing(g, x0, SW, H, u, c, s, t) {
-  const q = quest, pad = 12 * u, X = x0 + pad, w = SW - pad * 2, f = Math.max(0.72, Math.min(1.1, SW / (230 * u), H / (560 * u)));
-  g.fillStyle = '#0c1a40'; g.fillRect(x0, 0, SW, H);
-  g.strokeStyle = '#ffc93c'; g.lineWidth = 2 * u; g.beginPath(); const ex = x0 === 0 ? SW - u : x0 + u; g.moveTo(ex, 0); g.lineTo(ex, H); g.stroke();
-  const wrap = (text, y, size, col, weight = 600, lh = 1.22) => {
-    g.font = `${weight} ${size * f * u}px Fredoka,sans-serif`; g.fillStyle = col; g.textAlign = 'left';
-    let line = ''; for (const word of String(text).split(' ')) { const tryL = line ? line + ' ' + word : word; if (g.measureText(tryL).width > w && line) { g.fillText(line, X, y); y += size * f * u * lh; line = word; } else line = tryL; }
-    if (line) { g.fillText(line, X, y); y += size * f * u * lh; } return y;
+// the PDQ mission briefing: small dossier lines tucked into the corners round the map circle
+function drawBriefing(g, W, H, u, cx, cy, Rp, onRight, c, s, t) {
+  const q = quest, pad = 10 * u, f = Math.max(0.8, Math.min(1, H / (600 * u))), gap = 8 * u;
+  const room = (y0, y1) => {   // how much width is free beside the circle between these heights, on the briefing side
+    let hw = 0; for (const y of [y0, (y0 + y1) / 2, y1]) { const dy = Math.abs(y - cy); if (dy < Rp + 4 * u) hw = Math.max(hw, Math.sqrt(Math.max(0, (Rp + 4 * u) ** 2 - dy * dy))); }
+    return Math.max(0, cx - hw - gap - pad);
   };
-  const compact = H < 430 * u;   // a short screen (a phone): just the essentials
-  let y = pad + 16 * f * u;
-  y = wrap(compact ? '🎅 MISSION: PDQ' : '🎅 MISSION BRIEFING', y, 15, '#ffd76e', 700);
-  if (!compact) { g.fillStyle = 'rgba(200,16,46,.85)'; g.font = `700 ${10 * f * u}px Fredoka,sans-serif`; g.fillText('TOP SECRET · NORTH POLE EYES ONLY', X, y + 2 * u); y += 20 * f * u; }
-  const field = (label, value, col = '#fff3c4') => { y = wrap(label, y, 10.5, '#8fb4ff', 700, 1.1); y = wrap(value, y, 13.5, col, 600) + (compact ? 2 : 6) * f * u; };
-  if (compact) { y = wrap('Present Delivery Quest · Codename PDQ · Weapon: Present Launcher 3000', y, 10.5, '#8fb4ff', 600) + 4 * f * u; }
-  else {
-    field('MISSION', 'Present Delivery Quest');
-    field('CODENAME', 'PDQ');
-    field('OBJECTIVE', `Launch ${QUEST.n} presents at targets in this town to save them from the naughties`);
-    field('WEAPON', 'Present Launcher 3000');
-  }
+  const X = onRight ? W - pad : pad;
+  g.textAlign = onRight ? 'right' : 'left'; g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = 4 * u;
+  // top corner: flows down, each line as wide as the gap beside the circle allows
+  let y = pad;
+  const put = (text, size, col, weight = 600) => {
+    const sz = size * f * u; g.font = `${weight} ${sz}px Fredoka,sans-serif`; g.fillStyle = col;
+    const words = String(text).split(' ');
+    while (words.length) {
+      const w = room(y, y + sz); if (w < 44 * u) return false;   // out of room: leave the rest off
+      let line = words.shift(); while (words.length && g.measureText(line + ' ' + words[0]).width <= w) line += ' ' + words.shift();
+      g.fillText(line, X, y + sz * 0.85, w); y += sz * 1.18;
+    }
+    return true;
+  };
+  const field = (label, value, col = '#fff3c4') => put(label, 9, '#8fb4ff', 700) && put(value, 11.5, col) && (y += 4 * f * u, true);
   const on = t * 4 % 1 < 0.6;
-  field('TARGET', q.tag || '…', on ? '#ffd040' : '#ffb000');
-  field('PRESENT TYPE', q.wish ? q.wish.charAt(0).toUpperCase() + q.wish.slice(1) : '…');
-  y += 2 * u; g.strokeStyle = 'rgba(255,201,60,.4)'; g.lineWidth = u; g.beginPath(); g.moveTo(X, y); g.lineTo(X + w, y); g.stroke(); y += 16 * f * u;
-  y = wrap(`Present ${q.n} of ${QUEST.n} · Delivered ${q.got}`, y, 13.5, '#ffffff', 700);
-  y = wrap(`+${fmtN(q.pts)} points`, y, 13.5, '#7dff9a', 700);
-  // the wind gauge: turns with the map, and blows about
-  const tipH = tipsOn && !compact ? 46 * f * u : 6 * u, wr = Math.max(12 * u, Math.min(30 * u, (H - y - tipH - 40 * u) / 2 - 6 * u));
-  if (wr > 12 * u) {
-    const wx = x0 + SW / 2, wy = y + 8 * u + wr + 6 * u, W8 = q.wind, dx = Math.cos(W8.a), dz = Math.sin(W8.a), mx = dx * c - dz * s, my = dx * s + dz * c, L = (0.35 + 0.65 * Math.min(1, W8.shown)) * wr;
-    g.fillStyle = 'rgba(8,18,48,.85)'; g.beginPath(); g.arc(wx, wy, wr + 6 * u, 0, 7); g.fill(); g.strokeStyle = '#9ad0ff'; g.lineWidth = 2 * u; g.stroke();
+  put('🎅 MISSION: PDQ', 13, '#ffd76e', 700) && (y += 3 * u, true)
+    && field('TARGET', q.tag || '…', on ? '#ffd040' : '#ffb000')
+    && field('PRESENT', q.wish ? q.wish.charAt(0).toUpperCase() + q.wish.slice(1) : '…')
+    && field('WEAPON', 'Present Launcher 3000')
+    && field('OBJECTIVE', `${QUEST.n} presents down the right chimneys`);
+  // bottom corner, same side: how it's going
+  { const sz = 12 * f * u; let yb = H - pad; g.font = `700 ${sz}px Fredoka,sans-serif`;
+    g.fillStyle = '#7dff9a'; g.fillText(`+${fmtN(q.pts)}`, X, yb, Math.max(40 * u, room(yb - sz, yb))); yb -= sz * 1.25;
+    g.fillStyle = '#ffffff'; g.fillText(`Present ${q.n}/${QUEST.n} · ✓ ${q.got}`, X, yb, Math.max(40 * u, room(yb - sz, yb))); }
+  // the wind gauge, in the top corner on the other side: turns with the map, and blows about
+  { const wr = Math.max(14 * u, Math.min(26 * u, (Math.min(W, H) * 0.06))), wx = onRight ? pad + wr + 6 * u : W - pad - wr - 6 * u, wy = pad + wr + 6 * u,
+      W8 = q.wind, dx = Math.cos(W8.a), dz = Math.sin(W8.a), mx = dx * c - dz * s, my = dx * s + dz * c, L = (0.35 + 0.65 * Math.min(1, W8.shown)) * wr;
+    g.shadowBlur = 0; g.fillStyle = 'rgba(8,18,48,.8)'; g.beginPath(); g.arc(wx, wy, wr + 6 * u, 0, 7); g.fill(); g.strokeStyle = '#9ad0ff'; g.lineWidth = 2 * u; g.stroke();
     g.strokeStyle = '#bfe4ff'; g.fillStyle = '#bfe4ff'; g.lineWidth = (2 + 3 * Math.min(1, W8.shown)) * u; g.beginPath(); g.moveTo(wx - mx * L, wy - my * L); g.lineTo(wx + mx * L * 0.6, wy + my * L * 0.6); g.stroke();
-    const hx = wx + mx * L, hy = wy + my * L, px = -my, py = mx; g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx - mx * 11 * u + px * 7 * u, hy - my * 11 * u + py * 7 * u); g.lineTo(hx - mx * 11 * u - px * 7 * u, hy - my * 11 * u - py * 7 * u); g.fill();
-    g.font = `700 ${12 * f * u}px Fredoka,sans-serif`; g.textAlign = 'center'; g.fillText(`💨 WIND ${Math.round(W8.shown * 10)}`, wx, wy + wr + 22 * u);
-  }
-  if (tipsOn && !compact) { let ty = H - 30 * f * u; wrap('Pan to turn · tilt moves the crosshair in and out · Fire to launch · mind the wind!', ty, 10.5, 'rgba(255,243,196,.8)', 500); }
+    const hx = wx + mx * L, hy = wy + my * L, px = -my, py = mx; g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx - mx * 10 * u + px * 6 * u, hy - my * 10 * u + py * 6 * u); g.lineTo(hx - mx * 10 * u - px * 6 * u, hy - my * 10 * u - py * 6 * u); g.fill();
+    g.shadowBlur = 4 * u; g.font = `700 ${11 * f * u}px Fredoka,sans-serif`; g.textAlign = 'center'; g.fillText(`💨 ${Math.round(W8.shown * 10)}`, wx, wy + wr + 20 * u); }
+  if (tipsOn) { const sz = 9.5 * f * u, yb = H - pad; g.font = `500 ${sz}px Fredoka,sans-serif`; g.fillStyle = 'rgba(255,243,196,.75)'; g.textAlign = onRight ? 'left' : 'right';
+    const XT = onRight ? pad : W - pad, w = Math.max(40 * u, room(yb - sz * 2.4, yb));
+    g.fillText('Tilt: distance · Pan: turn', XT, yb - sz * 1.2, w); g.fillText('Mind the wind!', XT, yb, w); }
+  g.shadowBlur = 0;
 }
 // clock numbers round a map's rim: 12 is north (straight ahead when you start), turning against your aim
 function clockFace(g, cx, cy, r, yaw, u, size) {
@@ -2201,6 +2231,29 @@ function updateScope(pl) {
 //  FLOW: menu / play / pause / results (menus, pausing and every controller come from the Rexy Players kit)
 // =====================================================================
 let timeLeft = ROUND, lastBeep = 99, ended = false;
+// the opening shot: from far off, round the crashed sleigh, and down into the gunner's seat. Hold Fire to skip.
+const INTRO = { dur: 5, skip: 0.5 };
+let intro = null, introHeld = false;
+function endIntro() {
+  intro = null; document.body.classList.remove('intro');
+  for (const pl of players) { pl.cool = 0.35; pl.cam.fov = 70; pl.cam.updateProjectionMatrix(); }   // a moment before Fire fires, so the skip doesn't shoot
+  banner('Defend Santa’s presents!', true);
+}
+const _iq = new THREE.Quaternion(), _iq2 = new THREE.Quaternion(), _ie = new THREE.Euler(0, 0, 0, 'YXZ'), _ip = new THREE.Vector3(), _ip2 = new THREE.Vector3(), _im = new THREE.Matrix4(), _iup = new THREE.Vector3(0, 1, 0);
+function introCam(pl) {
+  const s = Math.min(1, intro.t / INTRO.dur), e = pl.eye, aEnd = Math.atan2(e.z - PILE_C.z, e.x - PILE_C.x) + (pl.idx ? 0.25 : -0.25);
+  const orbit = k => {   // k 0..1 along the swing round the sleigh: far and high, closing in and coming down
+    const ease = 1 - Math.pow(1 - k, 2), a = aEnd - (1 - ease) * Math.PI * 1.5 * (pl.idx ? -1 : 1), r = 32 - 19 * ease;
+    return _ip.set(PILE_C.x + Math.cos(a) * r, RY + 14 - 7.5 * ease, PILE_C.z + Math.sin(a) * r);
+  };
+  const look = _ip2.copy(PILE_C); look.y += 1.5;
+  if (s < 0.72) { pl.cam.position.copy(orbit(s / 0.72)); pl.cam.lookAt(look); return; }
+  // the last part: settle from the end of the swing into the seat behind the gun, turning to face where you'll aim
+  const k = (s - 0.72) / 0.28, sm = k * k * (3 - 2 * k), from = orbit(1).clone();
+  _im.lookAt(from, look, _iup); _iq.setFromRotationMatrix(_im);
+  _iq2.setFromEuler(_ie.set(pl.pitch, pl.yaw, 0, 'YXZ'));
+  pl.cam.position.lerpVectors(from, e, sm); pl.cam.quaternion.slerpQuaternions(_iq, _iq2, sm);
+}
 const tipsLabel = () => `🏷️ Labels & tips: ${tipsOn ? 'On' : 'Off'}`;
 const needleWord = () => needle > 0.5 ? 'very nice' : needle > 0.1 ? 'nice' : needle < -0.5 ? 'very naughty' : needle < -0.1 ? 'naughty' : 'in the middle';
 const rp = createPlayers({
@@ -2238,7 +2291,7 @@ const rp = createPlayers({
   pauseExtra: () => `<button class="ghost" data-m="tips">${tipsLabel()}</button><button class="ghost" data-m="fs">${fullLabel()}</button><button class="ghost" data-m="home">⌂ Main menu</button>`,
   onStart: n => { audio(); startRound(n === 2); },
   onPause: () => { try { document.exitPointerLock?.(); } catch (e) {} },
-  onState: st => { state = st; },
+  onState: st => { state = st; if (st === 'menu' && intro) { intro = null; document.body.classList.remove('intro'); } },
   controlsExtra: () => `<div class="keys gfxrow"><b>Graphics:</b> ${['auto', '0', '1', '2', '3'].map(v => `<button class="seg sm ${gfxMode === v ? 'on' : ''}" data-a="gfx" data-v="${v}">${v === 'auto' ? 'Auto' + (gfxMode === 'auto' && gfxLvl ? ' (now ' + GFX[gfxLvl].name + ')' : '') : GFX[+v].name}</button>`).join('')}
       <br><small>Auto lowers the detail by itself if the game runs slowly.</small></div>`,
   onControls: (a, b) => { if (a === 'gfx') setGfx(b.dataset.v); },
@@ -2254,7 +2307,8 @@ function clearField() {
 function startRound(two) {
   setMode(two); resetPlayers(); clearField(); resetPile();
   needle = 0; dialShown = 0; timeLeft = ROUND; lastBeep = 99; ended = false;
-  updateHUD(); sfx.jingle(); setTimeout(() => banner('Defend Santa’s presents!', true), 300);
+  updateHUD(); sfx.jingle();
+  intro = { t: 0, hold: 0 }; document.body.classList.add('intro');
 }
 // how a round ends: 'saved' (needle hit NICE), 'ruined' (needle hit NAUGHTY), 'dawn' (3 minutes up)
 function endRound(reason) {
@@ -2391,6 +2445,7 @@ async function postRun(i) {
 // =====================================================================
 addEventListener('resize', layout);
 function applyInput(inputs) {
+  if (intro) { introHeld = inputs.some(inp => inp.held.fire || inp.pressed.fire); return; }
   for (const inp of inputs) {
     const pl = players[inp.i]; if (!pl) continue;
     if (quest && inp.i === quest.pi) {   // the quest: pan turns the map, tilt moves the crosshair in and out (in a straight line), Fire launches
@@ -2413,6 +2468,16 @@ function applyInput(inputs) {
 let last = performance.now();
 function tick(dt) {
   const live = state === 'play' || state === 'over';
+  if (intro) {
+    if (state === 'play') {
+      intro.t += dt; intro.hold = introHeld ? intro.hold + dt : Math.max(0, intro.hold - dt * 2);
+      document.querySelector('#introSkip .bar i').style.width = Math.min(100, intro.hold / INTRO.skip * 100) + '%';
+      if (intro.t >= INTRO.dur || intro.hold >= INTRO.skip) endIntro();
+    }
+    for (const c of clouds) { c.a += c.w * dt; c.s.position.x = Math.cos(c.a) * c.r; c.s.position.z = Math.sin(c.a) * c.r; }
+    updateSnow(dt); updateGlitter(dt); updateFw(dt); updateDots(dt); updateFx(dt);
+    return;
+  }
   if (quest && twoP && state === 'play') updateQuest(dt);   // 2 players: the round carries on round the quest
   if (quest && !twoP) {   // 1 player: the round waits
     if (state === 'play') updateQuest(dt);
@@ -2455,14 +2520,15 @@ function frame(t) {
       const a = t / 1000 * 0.07 + 0.6;
       pl.cam.position.set(PILE_C.x + Math.cos(a) * 15, RY + 6.5, PILE_C.z + Math.sin(a) * 15);
       _look.copy(PILE_C); _look.y += 2.5; pl.cam.lookAt(_look); pl.cam.rotation.z = 0;
-    } else if (quest && pl.idx === quest.pi) questCam(pl, dt);
+    } else if (intro) introCam(pl);
+    else if (quest && pl.idx === quest.pi) questCam(pl, dt);
     else pl.cam.rotation.set(pl.pitch + (Math.random() - .5) * pl.shake * 0.06, pl.yaw + (Math.random() - .5) * pl.shake * 0.06, 0);
     const want = pl.ads && state === 'play' && !(quest && pl.idx === quest.pi) ? 1 : 0;
     if (Math.abs(want - pl.adsT) > 0.001) { pl.adsT += (want - pl.adsT) * Math.min(1, dt * 14); pl.cam.fov = 70 - 48 * pl.adsT; pl.cam.updateProjectionMatrix(); }
-    pl.hud.cross.style.opacity = state === 'play' ? 1 - pl.adsT : 0;
+    pl.hud.cross.style.opacity = state === 'play' && !intro ? 1 - pl.adsT : 0;
     pl.hud.scope.classList.toggle('on', pl.adsT > 0.6);
     if (pl.adsT > 0.6) updateScope(pl);
-    if (players.indexOf(pl) < rp.count && !(quest && pl.idx === quest.pi)) { if (state === 'play') drawMini(pl); updateSack(pl, dt); updateHover(pl); drawWarn(pl); drawSplats(pl); }
+    if (players.indexOf(pl) < rp.count && !intro && !(quest && pl.idx === quest.pi)) { if (state === 'play') drawMini(pl); updateSack(pl, dt); updateHover(pl); drawWarn(pl); drawSplats(pl); }
     updateVisor(pl, dt);
     const g = pl.gun;
     if (quest && pl.idx === quest.pi) { g.yaw.rotation.y = quest.az; g.pitch.rotation.x = quest.th ?? 1.2; }
@@ -2479,7 +2545,7 @@ function frame(t) {
   renderer.setScissorTest(true);
   for (let i = 0; i < n; i++) {
     const pl = players[i], v = vpOf(i);
-    for (const o of players) { const oq = !!quest && o.idx === quest.pi; o.gun.root.visible = (o.idx === 0 || twoP) && (o !== pl || state === 'menu' || oq); o.vm.visible = o === pl && o.adsT < 0.35 && state === 'play' && !oq; }
+    for (const o of players) { const oq = !!quest && o.idx === quest.pi; o.gun.root.visible = !!((o.idx === 0 || twoP) && (o !== pl || state === 'menu' || oq || (intro && intro.t < INTRO.dur * 0.93))); o.vm.visible = o === pl && o.adsT < 0.35 && state === 'play' && !oq && !(intro && intro.t < INTRO.dur * 0.93); }
     snow.position.set(pl.cam.position.x, RY - 10, pl.cam.position.z);
     pl.cam.aspect = v.w / v.h; pl.cam.updateProjectionMatrix();
     renderer.shadowMap.autoUpdate = i === 0;
@@ -2519,7 +2585,7 @@ requestAnimationFrame(frame);
 // handy hooks for testing in the console
 window.SS = { get state() { return state; }, renderer, players, rp, naughties, shots, PILE, PILE_C, DIR, CHIMNEYS, VILLAGE,
   fire: (i = 0, k = 'slime') => fire(players[i], k), aim(y, p, i = 0) { players[i].yaw = y; players[i].pitch = p; },
-  start: n => rp.start(+n || 1), endRound, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
+  start: n => rp.start(+n || 1), endRound, get intro() { return intro; }, endIntro, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   get needle() { return needle; }, set needle(v) { needle = v; }, pileLeft,
   spawnPara, spawnJet, spawnGround, slay: (N, i = 0) => slay(N, players[i], N.b.getWorldPosition(new THREE.Vector3()), 'slime'),
   power: (k = 'baubles', i = 0) => givePower(players[i], k, players[i].eye.clone()), teamScore, eshots, SACK, SACKS, startQuest, get quest() { return quest; }, qLaunch, qSimulate, qSolve, qRange, splatPlayer: (i = 0) => splatPlayer(players[i]),
