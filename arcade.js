@@ -115,7 +115,7 @@ function renderAuth() {
     if (!el.dname.value) el.dname.value = name || "";
     if (!name) { openDrawer(); say("Pick a display name — it's what shows on the leaderboards."); }
   } else {
-    el.who.textContent = "Not signed in";
+    el.who.textContent = isGuest() ? "Playing as guest" : "Not signed in";
     el.who.classList.add("muted");
     el.btnAuth.textContent = "Sign in";
     setDot("off");
@@ -137,6 +137,13 @@ $("btnCloseB").onclick = closeDrawer;
 el.drawer.addEventListener("click", (e) => { if (e.target === el.drawer) closeDrawer(); });
 addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
 
+// Play as guest: no account needed to play anything; it just says so and closes the panel.
+// (Posting a score to a board still needs an account.)
+const isGuest = () => { try { return localStorage.getItem("rexy.guest") === "1"; } catch (e) { return false; } };
+$("btnGuest").onclick = () => {
+  try { localStorage.setItem("rexy.guest", "1"); } catch (e) {}
+  closeDrawer(); renderAuth(); say("Playing as a guest. Sign in any time to put your scores on the boards.");
+};
 $("btnPw").onclick = async () => {
   const email = el.email.value.trim(), pw = el.pw.value;
   if (!email || !pw) { say("Enter your email and password, or use the email link below.", true); return; }
@@ -688,7 +695,25 @@ el.boardBody.addEventListener("click", async (e) => {
 function postToGame(msg) {
   try { el.frame.contentWindow?.postMessage(msg, location.origin); } catch (e) {}
 }
+// ---------- anonymous play counts ----------
+// How long each game is played for (only while the page is on screen), sent when
+// you leave the game or close the page. Signed in or guest, nothing that says who.
+const play = { id: null, ms: 0, since: 0 };
+function playTick() { if (play.id && play.since) { play.ms += performance.now() - play.since; play.since = document.hidden ? 0 : performance.now(); } }
+function playStart(g) { playEnd(); Object.assign(play, { id: g.id, ms: 0, since: document.hidden ? 0 : performance.now() }); }
+function playEnd() {
+  if (!play.id) return;
+  playTick();
+  let first = false;   // this browser's first counted play (a glance under 5 s isn't counted, so doesn't use it up)
+  if (play.ms >= 5000) try { first = !localStorage.getItem("rexy.played"); localStorage.setItem("rexy.played", "1"); } catch (e) {}
+  Rexy.logPlay(play.id, play.ms / 1000, { guest: !currentUser, newVisitor: first });
+  play.id = null; play.ms = 0; play.since = 0;
+}
+document.addEventListener("visibilitychange", () => { if (!play.id) return; if (document.hidden) playTick(); else play.since = performance.now(); });
+addEventListener("pagehide", playEnd);
+
 function openGame(g) {
+  playStart(g);
   activeGame = g;
   const gr = groupOf(g);
   $("btnBack").textContent = gr ? "← " + gr.name : "← Arcade";
@@ -703,6 +728,7 @@ function openGame(g) {
   scrollTo(0, 0);
 }
 function closeGame() {
+  playEnd();
   activeGame = null;
   el.frame.src = "about:blank";
   el.viewGame.classList.add("hidden");
