@@ -91,7 +91,7 @@ body.two .pane[data-i="1"] .me{left:auto;right:16px;text-align:right}
 @media (max-height:450px){.pane.touchctl .me{top:calc(104px + var(--st,0px));transform:scale(.7)}}
 body.two .pane[data-i="1"].touchctl .me{transform-origin:100% 0}
 .hurt{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 35%,rgba(150,40,230,.8));opacity:0;pointer-events:none}
-.hurt.go{animation:none}   /* no full-screen purple wash: the picture stays clear (Rob) */
+.hurt.go{animation:hurt .7s ease-out}   /* purple edges flash when a present's stolen or you're splatted (Rob likes it) */
 @keyframes hurt{0%{opacity:var(--hk,1)}100%{opacity:0}}
 .float{position:absolute;font-weight:700;font-size:20px;transform:translate(-50%,-50%);animation:up 1.2s ease-out forwards;white-space:nowrap;color:#ffd76e}
 .float.big{font-size:26px;color:#fff;text-shadow:0 0 12px #ff3b4e,0 2px 0 #7e0a1c}
@@ -872,7 +872,7 @@ function makeSleigh() {
     g.add(bulbs(pts, 0.75));
     const lamp = glowSprite(0xffd890, 2.6); lamp.position.set(0, 1.6, 2.1); g.add(lamp);
     g.add(mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff2c0 }), 0, 1.6, 2.1));
-    const halo = glowSprite(0xffa070, 13, 0.45); halo.position.set(0, 1.4, 0); g.add(halo);
+    const halo = glowSprite(0xffa070, 13, 0.45); halo.position.set(0, 1.4, 0); g.add(halo); SLEIGH.halo = halo;   // only drawn from a distance (sat inside it, it hazed the view)
   }
   // the big pile of presents, heaped up on the seat (sleigh units: the seat is at y 1.0, from z -0.9 to 1.2)
   const layers = [[3, 4], [3, 3], [2, 3], [2, 2]];
@@ -941,7 +941,9 @@ function resetPile() { for (const p of PILE) { p.gone = false; p.m.visible = tru
 const players = [];
 let twoP = false, state = 'menu';
 const active = () => twoP ? players : players.slice(0, 1);
-const START_YAW = [-Math.PI / 2, Math.PI / 2];   // P1 (back) looks forward over the presents; P2 (front) looks back over them
+const START_YAW = [-Math.PI / 2, Math.PI / 2];   // 1 player: P1 (back) looks forward over the presents
+const START_YAW2 = [Math.PI / 2, -Math.PI / 2];  // co-op: back to back, each cannon facing out away from the other
+const _hw = new THREE.Vector3();
 const newStats = () => ({ para: 0, jet: 0, ground: 0, thieves: 0, flak: 0, powers: 0, delivered: 0, blocked: 0 });
 function makePlayer(idx) {
   const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 900); cam.rotation.order = 'YXZ'; scene.add(cam);
@@ -962,7 +964,7 @@ function setMode(two) {
     const on = i === 0 || two; pl.gun.root.visible = on; pl.gun.yaw.visible = true; if (!on) return;
     SLEIGH.anchors[i].getWorldPosition(pl.gun.root.position);
     pl.eye.copy(pl.gun.root.position); pl.eye.y += EYE_UP;
-    pl.yaw = START_YAW[i]; pl.pitch = 0.18;
+    pl.yaw = (two ? START_YAW2 : START_YAW)[i]; pl.pitch = 0.18;
   });
   layout();
 }
@@ -2636,6 +2638,7 @@ function frame(t) {
   for (let i = 0; i < n; i++) {
     const pl = players[i], v = shared ? { x: 0, y: 0, w: innerWidth, h: H } : vpOf(i);
     for (const o of players) { const oq = !!quest && o.idx === quest.pi; o.gun.root.visible = !!((o.idx === 0 || twoP) && (o !== pl || state === 'menu' || oq || (intro && intro.t < INTRO.dur * 0.93))); o.vm.visible = o === pl && o.adsT < 0.35 && state === 'play' && !oq && !(intro && intro.t < INTRO.dur * 0.93); }
+    SLEIGH.halo.getWorldPosition(_hw); SLEIGH.halo.visible = pl.cam.position.distanceTo(_hw) > 10;
     snow.position.set(pl.cam.position.x, RY - 10, pl.cam.position.z);
     pl.cam.aspect = v.w / v.h; pl.cam.updateProjectionMatrix();
     renderer.shadowMap.autoUpdate = i === 0;
