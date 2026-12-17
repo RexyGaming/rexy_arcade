@@ -26,6 +26,7 @@ body:not(.rxp-playing) #dial,body:not(.rxp-playing) .me,body:not(.rxp-playing) #
 .panel{background:rgba(10,22,52,.72);border:2px solid rgba(255,215,110,.35);border-radius:14px;padding:6px 14px}
 /* the Naughty / Nice dial at the top, with the clock and the presents left */
 #dial{position:absolute;left:50%;top:10px;transform:translateX(-50%);text-align:center;padding:4px 12px 6px;width:230px;transform-origin:50% 0}
+body.quest.two.qp1 #dial{left:25%}body.quest.two.qp0 #dial{left:75%}
 #dial svg{display:block;width:100%;height:auto;overflow:visible}
 #dial svg text{font:700 12px Fredoka,sans-serif;letter-spacing:.06em;paint-order:stroke;stroke:rgba(0,0,0,.55);stroke-width:3px}
 #dial .row{display:flex;justify-content:center;align-items:baseline;gap:14px;font-weight:700;font-size:21px;line-height:1.1;margin-top:-2px}
@@ -130,8 +131,7 @@ body.two .pane[data-i="1"].touchctl .me{transform-origin:100% 0}
 #quest{position:fixed;left:0;top:0;bottom:0;width:50%;display:none;z-index:10;background:#081230;border-right:3px solid #ffc93c}
 body.quest #quest{display:block}
 #quest canvas{width:100%;height:100%;display:block}
-body.quest .rxp-pane[data-i="0"]{left:50%}
-body.quest #dial,body.quest #roofWarn,body.quest .pane .cross,body.quest .pane .mini,body.quest .pane .warn,body.quest .pane .splat,body.quest .pane .me,body.quest .pane .frenzy,body.quest .pane .dwell,body.quest .pane .scope,body.quest .pane .hov{display:none!important}
+body.quest:not(.two) #dial,body.quest:not(.two) #roofWarn,.pane.inq .cross,.pane.inq .mini,.pane.inq .warn,.pane.inq .splat,.pane.inq .me,.pane.inq .frenzy,.pane.inq .dwell,.pane.inq .scope,.pane.inq .hov{display:none!important}
 @media (max-height:450px){#dial{transform:translateX(-50%) scale(.68)}#roofWarn{top:104px;font-size:16px}
   .me{transform:scale(.75);transform-origin:0 100%}}
 </style>
@@ -896,6 +896,7 @@ function makePlayer(idx) {
   Object.assign(pl, makeViewModel(cam, main, trim));
   pl.gun = makeGun(main, trim); pl.gun.yaw.visible = false;
   pl.hud = makeHud(idx);
+  makeVisor(pl);
   players.push(pl); return pl;
 }
 function setMode(two) {
@@ -1044,12 +1045,12 @@ function award(pl, pts, pos, text, cls) { if (!pl) return; pl.score += pts; floa
 const NAMES = { para: '🪂 Para-naughty', jet: '🎒 Jetpack-naughty', ground: '🧗 Ground-naughty' };
 const _td = new THREE.Vector3(), _tp = new THREE.Vector3(), _tq = new THREE.Vector3();
 function labelFor(N) {
-  return NAMES[N.kind] + (N.carrying ? ' · 🎁 running off with a present!' : N.power ? ` · ${POWERS[N.power].icon} ${POWERS[N.power].name}` : '');
+  return NAMES[N.kind] + (N.mode === 'snatch' ? ' · after the present!' : N.carrying ? ' · 🎁 running off with a present!' : N.power ? ` · ${POWERS[N.power].icon} ${POWERS[N.power].name}` : '');
 }
 function updateHover(pl) {
   const el = pl.hud.hov; let best = null;
   if (pl.sackLook) return;   // the bonus sack has the label
-  if (state === 'play' && !ended && pl.adsT < 0.6 && tipsOn && !(quest && pl.idx === 0)) {
+  if (state === 'play' && !ended && pl.adsT < 0.6 && tipsOn && !(quest && pl.idx === quest.pi)) {
     pl.cam.getWorldDirection(_td);
     let bc = Math.cos(5 * (pl.cam.fov / 70) * Math.PI / 180);
     for (const N of naughties) {
@@ -1324,6 +1325,16 @@ function updateNaughties(dt0) {
         N.g.rotation.set(0, N.face, 0); N.b.rotation.x = Math.min(0.6, hv * 0.05);
         break;
       }
+      case 'snatch': {   // racing to meet the present in mid-air
+        const q = quest; if (!q || !q.fly) { N.mode = 'in'; N.hop = 0; break; }
+        const left = N.snT - q.ft;
+        _md.subVectors(N.snAt, p); const D0 = _md.length();
+        if (left > 0.05) { _md.setLength(Math.min(24, D0 / Math.max(0.3, left))); N.v.lerp(_md, Math.min(1, dt * 4)); }
+        else { _md.subVectors(Q_PRESENT.position, p); if (_md.length() < 2.6) { snatched(N); break; } if (left < -0.4) { N.mode = 'in'; N.hop = 0; break; } N.v.lerp(_md.setLength(20), Math.min(1, dt * 6)); }
+        p.addScaledVector(N.v, dt); N.boost = 1.4;
+        const hv = Math.hypot(N.v.x, N.v.z); N.face = angTo(N.face, Math.atan2(N.v.x, N.v.z), Math.min(1, dt * 6)); N.g.rotation.set(0, N.face, 0); N.b.rotation.x = Math.min(0.6, hv * 0.04);
+        break;
+      }
       case 'dive': {
         _tmp.copy(PILE_C); _tmp.y += 0.4; steer(N, _tmp, dt, 9);
         if (p.distanceTo(_tmp) < 1.4) { N.v.set(0, 0, 0); startGrab(N); }
@@ -1417,6 +1428,7 @@ function slay(N, pl, pos, how) {
     if (!thief) nudge(NEEDLE.slay);   // a thief's present is already gone: points, but the needle stays put
     if (N.power) givePower(pl, N.power, pos.clone());
     award(pl, pts, pos, thief ? `🎁 Thief slimed! +${pts}` : how === 'flak' ? `💥 +${pts}` : `+${pts}`, thief ? 'big' : '');
+    if (N.mode === 'snatch') { const b = P(PTS.thief); award(pl, b, pos.clone().add(new THREE.Vector3(0, 1.2, 0)), `🛡️ Present saved! +${b}`, 'big'); }
   }
   N.mode = 'fall'; N.t = 0; N.spin = rnd(-6, 6);
   N.v.multiplyScalar(0.25); N.v.y = Math.max(N.v.y, 2);
@@ -1590,8 +1602,12 @@ function makeEnemyShot() {
 function armNaughty(N) { if (N.armed || N.dead) return; N.armed = true; N.blaster.visible = true; N.fireT = rnd(1.5, D().fire[1]); }
 const ARMED_MODES = { chute: 1, in: 1, orbit: 1, run: 1 };
 function naughtyShoot(N) {
-  const live = active(); if (!live.length) return;
-  const pl = live.length > 1 && Math.random() < 0.5 ? live[1] : live[0];
+  const live = active().filter(o => !(quest && o.idx === quest.pi)); if (!live.length) return;
+  let pl = live[0];
+  if (live.length > 1) {   // they pick on whoever's slimed fewer of them
+    const k = o => o.stats.para + o.stats.jet + o.stats.ground + 3, a = k(live[0]), b = k(live[1]);
+    pl = Math.random() < a / (a + b) ? live[1] : live[0];
+  }
   N.g.updateMatrixWorld(true);
   const from = N.blaster.localToWorld(new THREE.Vector3(0, 0, 0.3));
   if (from.distanceTo(pl.eye) > 55) return;
@@ -1673,6 +1689,28 @@ function updateSplats(pl, dt) {
   }
   pl.coverT -= dt; if (pl.coverT <= 0) { pl.coverT = 0.2; pl.cover = splatCover(pl); }
 }
+// a glass shield round each cannon's ring sight, showing that player's splats in the same pattern as on their screen
+// (you can see your team-mate's in 2 players)
+function makeVisor(pl) {
+  const cv = document.createElement('canvas'); cv.width = 160; cv.height = 170;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.34), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  m.position.set(0, 0.215, -0.29); m.visible = false; pl.gun.slide.add(m);
+  pl.visor = { cv, tex, m, t: 0, n: -1 };
+}
+function updateVisor(pl, dt) {
+  const V = pl.visor; V.m.visible = twoP && state !== 'menu'; if (!V.m.visible) return;
+  V.t -= dt; if (V.t > 0) return; V.t = 0.15;
+  if (!pl.splats.length && V.n === 0) return; V.n = pl.splats.length;
+  const g = V.cv.getContext('2d'), w = V.cv.width, h = V.cv.height, md = Math.min(w, h);
+  g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(210,235,255,.13)'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(255,201,60,.7)'; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4);
+  for (const s of pl.splats) {
+    const r = s.r * md * s.grow, S = r / 0.34;
+    g.globalAlpha = 0.95 * splatAlpha(s); g.save(); g.translate(s.x * w, s.y * h); g.rotate(s.rot); g.drawImage(s.img, -S / 2, -S / 2, S, S); g.restore();
+  }
+  g.globalAlpha = 1; V.tex.needsUpdate = true;
+}
 function drawSplats(pl) {
   const cv = pl.hud.splat, vp = vpOf(pl.idx);
   if (!pl.splats.length) { if (!pl.splatClear) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); pl.splatClear = true; } return; }
@@ -1708,13 +1746,13 @@ const SACK = { g: new THREE.Group(), pos: new THREE.Vector3(), used: false };
   scene.add(g); g.visible = false; g.updateMatrixWorld(true);
   SACK.pos.copy(g.localToWorld(new THREE.Vector3(0, 0.9, 0)));
 }
-const sackOn = () => state === 'play' && !ended && !twoP && !SACK.used && !quest;
+const sackOn = () => state === 'play' && !ended && !SACK.used && !quest;
 // look at the sack for a moment to start the quest (a gold ring fills round the crosshair)
 const DWELL = 1.3;
 function updateSack(pl, dt) {
   SACK.g.visible = sackOn() || state === 'menu';
   pl.sackLook = false;
-  if (!sackOn() || pl.idx !== 0) { pl.dwell = 0; pl.hud.dwell.classList.remove('on'); return; }
+  if (!sackOn()) { pl.dwell = 0; pl.hud.dwell.classList.remove('on'); return; }
   if (Math.random() < dt * 8) spark(SACK.pos.x + rnd(-.8, .8), SACK.pos.y + rnd(-.4, 1), SACK.pos.z + rnd(-.8, .8), 0, rnd(0, 1), 0, [1, .85, .3], rnd(0.4, 0.8));
   pl.cam.getWorldDirection(_td); _tq.subVectors(SACK.pos, pl.cam.position); const D0 = _tq.length();
   const look = _tq.dot(_td) / D0 > Math.cos(Math.max(7 * Math.PI / 180, Math.atan2(1.1, D0)));
@@ -1724,14 +1762,28 @@ function updateSack(pl, dt) {
   if (pl.dwell > 0) pl.hud.dwellArc.setAttribute('stroke-dasharray', `${(Math.min(1, pl.dwell / DWELL) * 175.9).toFixed(1)} 200`);
   if (look && tipsOn) {
     const el = pl.hud.hov; el.style.display = ''; setTxt(el, '🎁 Bonus sack! Keep looking to start the Present Delivery Quest'); setCls(el, 'tag hov gold');
-    _v.copy(SACK.pos); _v.y += 1.4; _v.project(pl.cam); const vp = vpOf(0), hw = el.offsetWidth / 2 + 6;
+    _v.copy(SACK.pos); _v.y += 1.4; _v.project(pl.cam); const vp = vpOf(pl.idx), hw = el.offsetWidth / 2 + 6;
     el.style.left = Math.max(hw, Math.min(vp.w - hw, (_v.x + 1) / 2 * vp.w)) + 'px'; el.style.top = Math.max(40, (1 - _v.y) / 2 * vp.h) + 'px';
   }
-  if (pl.dwell >= DWELL) startQuest();
+  if (pl.dwell >= DWELL) startQuest(pl.idx);
 }
 
 let quest = null;
-const vpOf = i => quest && i === 0 ? { x: Math.floor(innerWidth / 2), y: 0, w: innerWidth - Math.floor(innerWidth / 2), h: innerHeight } : rp.viewport(i);
+// the quest player's view: 1 player, the right half (the map's on the left); 2 players, the bottom of their half (the map's on top)
+const vpOf = i => {
+  if (!quest || i !== quest.pi) return rp.viewport(i);
+  if (!twoP) return { x: Math.floor(innerWidth / 2), y: 0, w: innerWidth - Math.floor(innerWidth / 2), h: innerHeight };
+  const b = rp.viewport(i), hh = Math.floor(innerHeight / 2); return { x: b.x, y: hh, w: b.w, h: innerHeight - hh };
+};
+function questLayout(on) {
+  const pi = quest ? quest.pi : 0;
+  for (let i = 0; i < 2; i++) { const p = rp.pane(i); p.classList.toggle('inq', !!on && i === pi); p.style.left = p.style.top = ''; }
+  document.body.classList.toggle('qp0', !!on && pi === 0); document.body.classList.toggle('qp1', !!on && pi === 1);
+  if (!on) { QEL.style.cssText = ''; return; }
+  const p = rp.pane(pi);
+  if (!twoP) { p.style.left = '50%'; QEL.style.cssText = ''; }
+  else { p.style.top = '50%'; QEL.style.cssText = `left:${pi ? '50%' : '0'};top:0;bottom:auto;width:50%;height:50%;border-right:0;border-bottom:3px solid #ffc93c`; }
+}
 const QEL = document.createElement('div'); QEL.id = 'quest'; QEL.innerHTML = '<canvas></canvas>'; document.body.appendChild(QEL);
 const QCV = QEL.querySelector('canvas');
 const KIDS = ['Tilly', 'Archie', 'Poppy', 'Alfie', 'Mabel', 'Otis', 'Ivy', 'Bertie', 'Rosie', 'Hamish', 'Elsie', 'Percy', 'Nell', 'Wilf', 'Daisy', 'Monty', 'Florence', 'Ted', 'Winnie', 'Barnaby', 'Gracie', 'Ozzy', 'Pip', 'Lottie'];
@@ -1773,16 +1825,17 @@ function qSolve(r, yT) {   // range shrinks as the angle rises, so a simple halv
 }
 const qYT = () => quest.target ? quest.target.y : RY;
 const qRmax = () => qRange(QUEST.thMin, qYT()) - 0.3, qRmin = () => Math.max(6, qRange(QUEST.thMax, qYT()) + 0.3);
-function startQuest() {
-  const pl = players[0];
+function startQuest(pi = 0) {
+  const pl = players[pi];
+  for (const o of players) { o.dwell = 0; o.hud.dwell.classList.remove('on'); }
   SACK.used = true; pl.dwell = 0; pl.ads = false;
   for (const s of shots) scene.remove(s.m); shots.length = 0;
-  quest = { n: 0, got: 0, pts: 0, az: pl.yaw, r: 30, phase: 'aim', P0: pl.eye.clone(), target: null, tag: '', marks: [], used: new Set(),
+  quest = { pi, n: 0, got: 0, pts: 0, az: pl.yaw, r: 30, phase: 'aim', P0: pl.eye.clone(), target: null, tag: '', marks: [], used: new Set(),
     wind: { a: rnd(0, Math.PI * 2), s: rnd(0.3, 0.7), ta: 0, ts: 0.5, t: 0, shown: 0.5 }, cp: new THREE.Vector3(), cl: new THREE.Vector3(), camInit: false, t: 0, fly: null };
   quest.wind.ta = quest.wind.a; quest.wind.ts = quest.wind.s;
-  document.body.classList.add('quest');
+  document.body.classList.add('quest'); questLayout(true);
   pl.cam.fov = 62; pl.cam.updateProjectionMatrix(); pl.adsT = 0;
-  banner('🎁 PRESENT DELIVERY QUEST!', true); sfx.power();
+  banner(twoP ? `🎁 ${pl.name} is on the Present Delivery Quest! ${players[1 - pi].name}: defend you both!` : '🎁 PRESENT DELIVERY QUEST!', true); sfx.power();
   nextPresent();
 }
 function nextPresent() {
@@ -1810,11 +1863,28 @@ function qLaunch() {
   if (q.fly.result.kind !== 'in' && q.fly.near < D().assist) q.fly = qSimulate(start, v, wind, q.target, true);   // close enough: Santa's magic guides it in
   q.phase = 'fly'; q.ft = 0; q.evI = 0;
   q.marks.push(null);   // filled in where it lands
-  sfx.launch(0.2); players[0].recoil = 1;
+  sfx.launch(0.2); players[q.pi].recoil = 1;
+  if (twoP) sendSnatcher(q.fly);
   for (let i = 0; i < 6; i++) puff(start, 0xfff2d0, rnd(0.1, 0.16), rnd(0.3, 0.5), dir.clone().setLength(rnd(1, 3)).add(new THREE.Vector3(rnd(-.4, .4), 0, rnd(-.4, .4))), { glow: true, grow: 2.5, lift: 0.3 });
   Q_PRESENT.visible = true;
 }
 // fly the present (with the wind) and bounce it off chimneys and roofs, all in one go, so the camera knows where it's going
+function sendSnatcher(F) {
+  if (Math.random() > 0.6 || F.tImp < 3) return;
+  const tS = Math.max(1.6, Math.min(F.tImp - 1.2, F.tApex * rnd(0.8, 1.25))), at = F.path[Math.min(F.path.length - 1, Math.round(tS * 120))].clone();
+  const side = Math.random() < 0.5 ? -1 : 1, a = Math.atan2(at.z - quest.P0.z, at.x - quest.P0.x) + side * Math.PI / 2;
+  const N = spawnJet(); N.g.position.set(at.x + Math.cos(a) * 26, at.y + rnd(-3, 4), at.z + Math.sin(a) * 26);
+  Object.assign(N, { mode: 'snatch', snT: tS, snAt: at, power: null }); if (N.icon) N.icon.visible = false;
+  N.v.set(0, 0, 0);
+  banner(`⚠️ ${players[1 - quest.pi].name}: a naughty’s after the present!`);
+}
+function snatched(N) {   // got it: off it goes with the present
+  const q = quest; if (!q || !q.fly) return;
+  N.carrying = true; N.present.visible = true; N.mode = 'flee'; N.v.set(0, 6, 0); N.snatcher = true;
+  Q_PRESENT.visible = false; q.marks[q.marks.length - 1] = N.g.position.clone();
+  floatText('🎁 Snatched in mid-air!', N.g.position, 'bad'); sfx.steal(); glitter(N.g.position, 30, 3, [[.8, .3, 1], [1, .85, .3]]);
+  q.phase = 'result'; q.rt = 2.2; q.fly = null; AIM_RING.visible = false;
+}
 function qSimulate(start, v0, wind, target, assist) {
   const h = 1 / 120, path = [], evts = [], p = start.clone(), v = v0.clone(), np = new THREE.Vector3(), R = 0.25;
   let t = 0, tImp = null, rim = false, result = null, apex = start.clone(), rest = 0, tApex = 0, near = 1e9;
@@ -1869,7 +1939,7 @@ function qSimulate(start, v0, wind, target, assist) {
   return { path, evts, result, near, assisted: !!assist, tEnd: t, tImp: tImp ?? t, tApex, apex, start: start.clone(), land, impact, wind };
 }
 function qResult() {
-  const q = quest, f = q.fly, r = f.result, pl = players[0], at = f.land.clone().add(new THREE.Vector3(0, 1.5, 0));
+  const q = quest, f = q.fly, r = f.result, pl = players[q.pi], at = f.land.clone().add(new THREE.Vector3(0, 1.5, 0));
   q.marks[q.marks.length - 1] = f.impact.clone();
   if (r.kind === 'in') {
     q.got++; pl.stats.delivered++;
@@ -1888,13 +1958,14 @@ function qResult() {
   q.phase = 'result'; q.rt = 2.2;
 }
 function endQuest() {
-  const q = quest, pl = players[0];
+  const q = quest;
   banner(`📬 Delivered ${q.got} of ${QUEST.n}! +${fmtN(q.pts)}`, true); sfx.win();
   q.phase = 'done'; q.rt = 2.6;
 }
 function leaveQuest() {
-  const pl = players[0];
-  quest = null; document.body.classList.remove('quest');
+  const pl = players[quest.pi];
+  for (const N of naughties) if (N.mode === 'snatch') { N.mode = 'in'; N.hop = 0; }
+  quest = null; document.body.classList.remove('quest'); questLayout(false);
   BEACON.visible = AIM_RING.visible = Q_PRESENT.visible = false;
   pl.cam.fov = 70; pl.cam.updateProjectionMatrix();
   pl.yaw = pl.yaw; layout(); updateHUD();
@@ -2100,11 +2171,12 @@ const rp = createPlayers({
     ['🎆', 'Some naughties carry <b>power-ups</b>: rapid slime, triple slime, or the <b>bauble launcher</b>: 6 firework baubles that blast every naughty nearby. Not too close to the sleigh!'],
     ['🎚️', 'Every naughty you slime swings the needle to <b>NICE</b>. Every stolen present swings it to <b>NAUGHTY</b>. Get to NICE to <b>save Christmas</b> (big bonus). Hit NAUGHTY and it’s ruined. <b>3 minutes</b> till dawn.'],
     ['🟣', 'After a minute the naughties <b>shoot back</b> with purple slime. Each splat gunks up your view. Get <b>completely slimed</b> and it’s game over! Slime their globs out of the air.'],
-    ['🎁', '<b>1 player bonus:</b> look at the <b>sack of presents</b> behind you for the <b>Present Delivery Quest</b>: lob presents down the town’s chimneys. Mind the wind!'],
+    ['🎁', '<b>Bonus:</b> look at the <b>sack of presents</b> for the <b>Present Delivery Quest</b>: lob presents down the town’s chimneys. Mind the wind! In 2-player, whoever looks at it launches; the other defends you both, and slimes any naughty that tries to <b>snatch a present in mid-air</b>.'],
     ['👥', '<b>2-player co-op</b>: two cannons on one sleigh. The minimap’s clock helps: “naughty at 3 o’clock!” You go on the 2-player board as a pair.'],
   ],
   menuExtra: () => `<div class="ssopts"><span class="grp"><b>Difficulty</b>${Object.keys(DIFF).map(d => `<button class="seg sm ${diff === d ? 'on' : ''}" data-m="d:${d}">${DIFF[d].name}</button>`).join('')}</span>
-    <span class="grp"><b>Labels &amp; tips</b><button class="seg sm ${tipsOn ? 'on' : ''}" data-m="tips">${tipsOn ? 'On' : 'Off'}</button></span></div>`,
+    <span class="grp"><b>Labels &amp; tips</b><button class="seg sm ${tipsOn ? 'on' : ''}" data-m="tips">${tipsOn ? 'On' : 'Off'}</button></span></div>
+    ${/iPhone|iPod/.test(navigator.userAgent) ? '' : '<div class="keys tip">📱 Playing on an iPhone? Tap <b>Share</b> → <b>Add to Home Screen</b>, then play from the icon for full screen.</div>'}`,
   pauseInfo: () => `${D().name} · Needle ${needleWord()} · 🎁 ${pileLeft()} left · ${active().map(pl => (twoP ? pl.name + ' ' : '') + fmtN(pl.score)).join(' · ')}`,
   quit: false,
   onMenu: m => {
@@ -2114,6 +2186,7 @@ const rp = createPlayers({
   },
   pauseExtra: () => `<button class="ghost" data-m="tips">${tipsLabel()}</button><button class="ghost" data-m="fs">${fullLabel()}</button><button class="ghost" data-m="home">⌂ Main menu</button>`,
   onStart: n => { audio(); startRound(n === 2); },
+  onPause: () => { try { document.exitPointerLock?.(); } catch (e) {} },
   onState: st => { state = st; },
   controlsExtra: () => `<div class="keys gfxrow"><b>Graphics:</b> ${['auto', '0', '1', '2', '3'].map(v => `<button class="seg sm ${gfxMode === v ? 'on' : ''}" data-a="gfx" data-v="${v}">${v === 'auto' ? 'Auto' + (gfxMode === 'auto' && gfxLvl ? ' (now ' + GFX[gfxLvl].name + ')' : '') : GFX[+v].name}</button>`).join('')}
       <br><small>Auto lowers the detail by itself if the game runs slowly.</small></div>`,
@@ -2140,6 +2213,7 @@ function endRound(reason) {
     pl.score += pl.bonus;
   }
   for (const pl of players) pl.ads = false;
+  if (quest) leaveQuest();
   rp.end();
   if (reason === 'saved') {   // every naughty left bursts into glitter
     banner('🎄 CHRISTMAS IS SAVED! 🎄', true); sfx.win(); sfx.bells(0.15);
@@ -2175,7 +2249,8 @@ function showResults(reason) {
     ${twoP ? `<div class="stat">Team total: <b class="bill">0</b></div><div class="winner">${most}</div><div class="stat">Your best as a pair: <b>${fmtN(Math.max(best, top))}</b></div>`
            : `<div class="stat">Your best: <b>${fmtN(Math.max(best, top))}</b></div>`}
     ${arcadePostBlock()}
-    <div class="rxp-modes"><button data-m="again">Play again</button></div>`, m => m.startsWith('post') ? postRun(+m.slice(4)) : location.reload());
+    <div class="rxp-modes"><button data-m="again">Play again</button><button class="ghost" data-m="home">⌂ Main menu</button>${isFull() ? '<button class="ghost" data-m="fs">⤡ Exit full screen</button>' : ''}</div>`,
+    m => m.startsWith('post') ? postRun(+m.slice(4)) : m === 'fs' ? (toggleFull(), $('card').querySelector('[data-m="fs"]')?.remove()) : m === 'home' ? location.reload() : location.reload());
   const t0 = performance.now(), bills = [...$('card').querySelectorAll('.bill')], tg = [...active().map(p => p.score), ...(twoP ? [top] : [])];
   const tally = () => { const k = Math.min(1, (performance.now() - t0) / 2000), e = 1 - Math.pow(1 - k, 3); bills.forEach((el, i) => el.textContent = fmtN(tg[i] * e)); if (k < 1) requestAnimationFrame(tally); };
   tally();
@@ -2228,6 +2303,7 @@ function arcadePostBlock() {
     return `<div class="arcpost"><h3>🏆 Put your team on the 2-player co-op board</h3>
       <div class="postrow"><span class="who">P1</span><input id="pnm0" maxlength="20" autocomplete="off" spellcheck="false" placeholder="${ARC.name ? escH(ARC.name) : 'Name'}" aria-label="Player 1's name">
         <span class="who">P2</span><input id="pnm1" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Name" aria-label="Player 2's name"></div>
+      <div class="postrow"><span class="who">Team</span><input id="pteam" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Team name (optional)" aria-label="Team name"></div>
       <div class="postrow"><select id="pctl0" aria-label="What you played with">${opts(controlFor(0))}</select><button class="seg" data-m="post0">Post ${fmtN(score)}</button></div>
       <div class="postnote" id="pnote0"></div></div>`;
   }
@@ -2248,9 +2324,10 @@ async function postRun(i) {
   try {
     const control = $('pctl0')?.value || controlFor(0), id = twoP ? GAME_ID_COOP : GAME_ID;
     const score = Math.round(twoP ? teamScore() : players[0].score);
-    const playerName = twoP ? `${n1 || ARC.name} & ${n2}` : (n1 || null);
+    const team = ($('pteam')?.value || '').trim(), pair = `${n1 || ARC.name} & ${n2}`;
+    const playerName = twoP ? (team ? (`${team} (${pair})`.length <= 40 ? `${team} (${pair})` : team) : pair) : (n1 || null);
     const st = pl => ({ score: Math.round(pl.score), ...pl.stats, presentsLeft: pileLeft(), needle: +needle.toFixed(2), difficulty: diff });
-    const meta = twoP ? { players: 2, mode: 'coop', p1: st(players[0]), p2: st(players[1]) } : { players: 1, ...st(players[0]) };
+    const meta = twoP ? { players: 2, mode: 'coop', team: team || null, names: [n1 || ARC.name, n2], p1: st(players[0]), p2: st(players[1]) } : { players: 1, ...st(players[0]) };
     const r = await ARC.Rexy.submitScore(id, control, score, { playerName, meta });
     ARC.posted[i] = { name: r.name || playerName || ARC.name || 'You', html: r.rank ? `On the board at <b>#${r.rank}</b>.` : 'Posted.' };
     try { window.parent.postMessage({ type: 'rexy:gameover', id, control, score, rank: r.rank }, location.origin); } catch (e) {}
@@ -2265,7 +2342,7 @@ addEventListener('resize', layout);
 function applyInput(inputs) {
   for (const inp of inputs) {
     const pl = players[inp.i]; if (!pl) continue;
-    if (quest && inp.i === 0) {   // the quest: pan turns the map, tilt moves the crosshair in and out (in a straight line), Fire launches
+    if (quest && inp.i === quest.pi) {   // the quest: pan turns the map, tilt moves the crosshair in and out (in a straight line), Fire launches
       const ax = Math.abs(inp.aim.x) > 0.2 ? 0 : inp.aim.x, ay = Math.abs(inp.aim.y) > 0.2 ? 0 : inp.aim.y;   // a sudden huge jump in one frame is a mouse glitch: ignore it
       quest.az -= ax; quest.r = Math.max(qRmin(), Math.min(qRmax(), quest.r - ay * QUEST.tilt));   // tilt up = crosshair up the map, further away
       if (inp.pressed.fire && quest.phase === 'aim' && state === 'play') qLaunch();
@@ -2285,7 +2362,8 @@ function applyInput(inputs) {
 let last = performance.now();
 function tick(dt) {
   const live = state === 'play' || state === 'over';
-  if (quest) {   // the bonus level: the round waits
+  if (quest && twoP && state === 'play') updateQuest(dt);   // 2 players: the round carries on round the quest
+  if (quest && !twoP) {   // 1 player: the round waits
     if (state === 'play') updateQuest(dt);
     updateSnow(dt); updateGlitter(dt); updateFw(dt); updateDots(dt); updateFx(dt);
     return;
@@ -2326,16 +2404,17 @@ function frame(t) {
       const a = t / 1000 * 0.07 + 0.6;
       pl.cam.position.set(PILE_C.x + Math.cos(a) * 15, RY + 6.5, PILE_C.z + Math.sin(a) * 15);
       _look.copy(PILE_C); _look.y += 2.5; pl.cam.lookAt(_look); pl.cam.rotation.z = 0;
-    } else if (quest && pl.idx === 0) questCam(pl, dt);
+    } else if (quest && pl.idx === quest.pi) questCam(pl, dt);
     else pl.cam.rotation.set(pl.pitch + (Math.random() - .5) * pl.shake * 0.06, pl.yaw + (Math.random() - .5) * pl.shake * 0.06, 0);
-    const want = pl.ads && state === 'play' && !quest ? 1 : 0;
+    const want = pl.ads && state === 'play' && !(quest && pl.idx === quest.pi) ? 1 : 0;
     if (Math.abs(want - pl.adsT) > 0.001) { pl.adsT += (want - pl.adsT) * Math.min(1, dt * 14); pl.cam.fov = 70 - 48 * pl.adsT; pl.cam.updateProjectionMatrix(); }
     pl.hud.cross.style.opacity = state === 'play' ? 1 - pl.adsT : 0;
     pl.hud.scope.classList.toggle('on', pl.adsT > 0.6);
     if (pl.adsT > 0.6) updateScope(pl);
-    if (players.indexOf(pl) < rp.count && !(quest && pl.idx === 0)) { if (state === 'play') drawMini(pl); updateSack(pl, dt); updateHover(pl); drawWarn(pl); drawSplats(pl); }
+    if (players.indexOf(pl) < rp.count && !(quest && pl.idx === quest.pi)) { if (state === 'play') drawMini(pl); updateSack(pl, dt); updateHover(pl); drawWarn(pl); drawSplats(pl); }
+    updateVisor(pl, dt);
     const g = pl.gun;
-    if (quest && pl.idx === 0) { g.yaw.rotation.y = quest.az; g.pitch.rotation.x = quest.th ?? 1.2; }
+    if (quest && pl.idx === quest.pi) { g.yaw.rotation.y = quest.az; g.pitch.rotation.x = quest.th ?? 1.2; }
     else { g.yaw.rotation.y = pl.yaw; g.pitch.rotation.x = pl.pitch; }
     g.slide.position.z = pl.recoil * 0.07;
     // Arri geared head: left wheel clockwise pans left, rear wheel clockwise tilts up (same as Pea Shooter)
@@ -2349,7 +2428,7 @@ function frame(t) {
   renderer.setScissorTest(true);
   for (let i = 0; i < n; i++) {
     const pl = players[i], v = vpOf(i);
-    for (const o of players) { o.gun.root.visible = (o.idx === 0 || twoP) && (o !== pl || state === 'menu' || !!quest); o.vm.visible = o === pl && o.adsT < 0.35 && state === 'play' && !quest; }
+    for (const o of players) { const oq = !!quest && o.idx === quest.pi; o.gun.root.visible = (o.idx === 0 || twoP) && (o !== pl || state === 'menu' || oq); o.vm.visible = o === pl && o.adsT < 0.35 && state === 'play' && !oq; }
     snow.position.set(pl.cam.position.x, RY - 10, pl.cam.position.z);
     pl.cam.aspect = v.w / v.h; pl.cam.updateProjectionMatrix();
     renderer.shadowMap.autoUpdate = i === 0;
