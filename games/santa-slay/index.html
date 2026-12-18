@@ -1434,11 +1434,24 @@ function updateNaughties(dt0) {
         if (p.distanceTo(PILE_C) > 95) escaped(N);
         break;
       }
+      case 'turn': {   // swinging round to face the way out, little steps on the spot, the present held up
+        const k = clamp01(N.t / TURN), e = k * k * (3 - 2 * k);
+        N.g.rotation.set(0, angTo(N.turnFrom, N.turnTo, e), 0);
+        const st = Math.sin(N.t * 26); N.legs[0].rotation.x = st * 0.35; N.legs[1].rotation.x = -st * 0.35;
+        N.b.position.y = 0.95 - Math.sin(k * Math.PI) * 0.12;   // a crouch, ready to spring off
+        if (k >= 1) {
+          N.b.position.y = 0.95; N.t = 0;
+          if (N.kind === 'jet') { N.mode = 'flee'; N.v.set(Math.sin(N.turnTo) * 3, 3, Math.cos(N.turnTo) * 3); }
+          else { N.mode = 'dash'; N.v.set(0, 3.5, 0); sfx.pop(); }   // a hop off the pile
+        }
+        break;
+      }
       case 'dash': {   // a para- or ground-naughty with a present: down the roof to the gutter...
         const tz = N.side * (HOME.d / 2 + 0.4), dz = tz - p.z, dx = Math.max(-HOME.w / 2 + 0.6, Math.min(HOME.w / 2 - 0.6, p.x)) - p.x;
         face(N, dx, dz); walkAnim(N, t, 20);
-        const L = Math.hypot(dx, dz), st = Math.min(L, 4.6 * D().flee * dt); if (L > 1e-3) { p.x += dx / L * st; p.z += dz / L * st; }
-        p.y = groundAt(p.x, p.z);
+        const L = Math.hypot(dx, dz), st = Math.min(L, 4.6 * D().flee * Math.min(1, 0.35 + N.t * 1.6) * dt); if (L > 1e-3) { p.x += dx / L * st; p.z += dz / L * st; }   // picks up speed
+        const gy = groundAt(p.x, p.z);   // off the top of the pile it hops down (not straight through the sleigh), then runs on the roof
+        if (p.y > gy + 0.02 || N.v.y > 0) { N.v.y -= 9.82 * dt; p.y = Math.max(gy, p.y + N.v.y * dt); if (p.y <= gy) N.v.y = 0; } else p.y = gy;
         if (Math.abs(p.z) >= HOME.d / 2 + 0.3) {   // jumps off the gutter and legs it across the town (para- and ground-naughties alike), still in sight
           N.mode = 'leap'; N.v.set(rnd(-1.5, 1.5), 4, N.side * 5.5 * D().flee); N.t = 0; sfx.pop();
         } else if (Math.abs(p.z) >= HOME.d / 2 + 0.3) {   // ...and off it, with a little parachute
@@ -1526,11 +1539,17 @@ function carryAnim(N, dt) {
   N.carry.quaternion.slerpQuaternions(N.carryQ, _cq, e);
   N.carry.scale.setScalar(lerp(N.carryS, 0.55, e));
 }
+// present in hand: it turns round to face the way out (you see it swing about, clutching its prize), then off it goes
 function runOff(N) {
-  if (N.kind === 'jet') { N.mode = 'flee'; N.v.set(0, 6, 0); }
-  else { N.mode = 'dash'; N.side = N.side || (N.g.position.z >= 0 ? 1 : -1); }
-  N.t = 0;
+  const p = N.g.position;
+  N.side = N.side || (p.z >= 0 ? 1 : -1);
+  let dx, dz;
+  if (N.kind === 'jet') { dx = p.x - PILE_C.x; dz = p.z - PILE_C.z; if (dx * dx + dz * dz < 0.01) { dx = 0; dz = N.side; } }
+  else { dz = N.side * (HOME.d / 2 + 0.4) - p.z; dx = Math.max(-HOME.w / 2 + 0.6, Math.min(HOME.w / 2 - 0.6, p.x)) - p.x; if (dx * dx + dz * dz < 0.01) dz = N.side; }
+  N.mode = 'turn'; N.t = 0; N.turnFrom = N.g.rotation.y; N.turnTo = Math.atan2(dx, dz);
+  N.g.rotation.set(0, N.turnFrom, 0);
 }
+const TURN = 0.5;   // seconds to turn round with the present
 function escaped(N) {
   if (N.carrying && state === 'play' && !ended) floatText('🎁 Got away!', N.g.position, 'bad');
   removeN(N);
