@@ -268,7 +268,9 @@ const shelfId = () => {
   return m ? decodeURIComponent(m[1]) : null;
 };
 const shelfOf = (id) => (id === LOOSE.id ? LOOSE : GROUPS.find((g) => g.id === id)) || null;
-const gamesOn = (sh) => GAMES.filter(listed).filter((g) => {
+// "shelf": false in games.json keeps a board off the shelf (it still opens by link, and its game can switch to it):
+// Santa Slays shows just Normal solo and co-op; Easy and Hard are picked inside the game.
+const gamesOn = (sh) => GAMES.filter(listed).filter((g) => g.shelf !== false).filter((g) => {
   const gr = groupOf(g);
   return sh === LOOSE ? !gr : gr === sh;
 });
@@ -736,6 +738,16 @@ function openGame(g) {
   loadBoard();
   scrollTo(0, 0);
 }
+// show a sibling board (same shelf) beside the running game, without reloading the game. True if it changed.
+function switchBoard(id) {
+  if (!activeGame || id === activeGame.id) return false;
+  const sib = GAMES.find((x) => x.id === id);
+  if (!sib || !groupOf(sib) || groupOf(sib) !== groupOf(activeGame)) return false;
+  activeGame = sib; el.gTitle.textContent = sib.title; el.gCredit.textContent = sib.credit || "";
+  filterControl = defaultFilter(sib); renderControlFilter();
+  try { history.replaceState(null, "", "#game=" + sib.id); } catch (e) {}   // no hashchange, so the game isn't reloaded
+  return true;
+}
 function closeGame() {
   playEnd();
   activeGame = null;
@@ -807,14 +819,11 @@ addEventListener("message", (e) => {
   const d = e.data;
   if (!d || typeof d !== "object") return;
 
-  // One game can post to several boards (Santa Slays: a board per difficulty, solo and co-op). If the run went
-  // to a sibling board on the same shelf, show that board beside the game; the game itself keeps running.
-  if (d.type === "rexy:gameover" && activeGame && d.id !== activeGame.id) {
-    const sib = GAMES.find((x) => x.id === d.id);
-    if (sib && groupOf(sib) && groupOf(sib) === groupOf(activeGame)) {
-      activeGame = sib; el.gTitle.textContent = sib.title; filterControl = defaultFilter(sib); renderControlFilter();
-    }
-  }
+  // One game can post to several boards (Santa Slays: a board per difficulty, solo and co-op). The game says which
+  // board it's on (rexy:board, as you change difficulty or start a round); a run posted to a sibling board on the
+  // same shelf moves there too. The game itself keeps running.
+  if (d.type === "rexy:board" && d.id) { if (switchBoard(d.id)) loadBoard(); return; }
+  if (d.type === "rexy:gameover" && activeGame && d.id !== activeGame.id) switchBoard(d.id);
   if (d.type === "rexy:gameover" && activeGame && d.id === activeGame.id) {
     // Don't hide their own run, and don't quote them a rank against a board
     // they are not looking at. The game says which board it had its run ranked

@@ -223,6 +223,14 @@ let diff = store.get('diff', 'normal'); if (!DIFF[diff]) diff = 'normal';
 { const q = (location.search.match(/[?&]diff=(\w+)/) || [])[1]; if (DIFF[q]) diff = q; }   /* an arcade card (e.g. ?diff=hard) opens on its own difficulty */
 /* one board per difficulty, solo and co-op: santa-slay(-coop) is Normal, then -easy / -hard */
 const boardId = (coop, d) => (coop ? GAME_ID_COOP : GAME_ID) + (d === 'normal' ? '' : '-' + d);
+/* tell the arcade which board this is, so the leaderboard beside the game follows the difficulty and mode.
+   On the title card that's the card's own mode (?coop = co-op), then whatever was last played */
+let boardCoop = /[?&]coop\b/.test(location.search);
+function tellBoard(coop = boardCoop) {
+  boardCoop = coop;
+  try { if (window.parent !== window) window.parent.postMessage({ type: 'rexy:board', id: boardId(coop, diff) }, location.origin); } catch (e) {}
+}
+setTimeout(() => tellBoard(), 0);   /* the game opens on the last difficulty you picked: show that board straight away */
 let tipsOn = store.get('tips', '1') !== '0';   // labels & tips (names over naughties, hints)
 const D = () => DIFF[diff], P = x => Math.round(x * D().pts);
 const ARM_AT = 60;                                   // after the first minute the naughties shoot back
@@ -2469,11 +2477,11 @@ const rp = createPlayers({
   quit: false,
   onMenu: m => {
     if (m === 'fs') toggleFull(); else if (m === 'home') location.reload();
-    else if (m.startsWith('d:')) { diff = m.slice(2); store.set('diff', diff); $('card').querySelectorAll('[data-m^="d:"]').forEach(b => b.classList.toggle('on', b.dataset.m === m)); }
+    else if (m.startsWith('d:')) { diff = m.slice(2); store.set('diff', diff); tellBoard(); $('card').querySelectorAll('[data-m^="d:"]').forEach(b => b.classList.toggle('on', b.dataset.m === m)); }
     else if (m === 'tips') { tipsOn = !tipsOn; store.set('tips', tipsOn ? '1' : '0'); $('card').querySelectorAll('[data-m="tips"]').forEach(b => { b.classList.toggle('on', tipsOn); b.textContent = b.classList.contains('seg') ? (tipsOn ? 'On' : 'Off') : tipsLabel(); }); }
   },
   pauseExtra: () => `<button class="ghost" data-m="tips">${tipsLabel()}</button><button class="ghost" data-m="fs">${fullLabel()}</button><button class="ghost" data-m="home">⌂ Main menu</button>`,
-  onStart: n => { audio(); startRound(n === 2); },
+  onStart: n => { audio(); tellBoard(n === 2); startRound(n === 2); },
   onPause: () => { try { document.exitPointerLock?.(); } catch (e) {} },
   onState: st => { state = st; if (st === 'menu' && intro) { intro = null; document.body.classList.remove('intro'); } },
   controlsExtra: () => `<div class="keys gfxrow"><b>Graphics:</b> ${['auto', '0', '1', '2', '3'].map(v => `<button class="seg sm ${gfxMode === v ? 'on' : ''}" data-a="gfx" data-v="${v}">${v === 'auto' ? 'Auto' + (gfxMode === 'auto' && gfxLvl ? ' (now ' + GFX[gfxLvl].name + ')' : '') : GFX[+v].name}</button>`).join('')}

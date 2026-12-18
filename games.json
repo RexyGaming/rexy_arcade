@@ -263,12 +263,13 @@
       "type": "points",
       "note": "How much of Christmas you saved."
     },
+    "shelf": false,
     "status": "test"
   },
   {
     "id": "santa-slay",
-    "title": "Santa Slays · Normal",
-    "description": "Santa’s sleigh has crash-landed on a roof. Defend his pile of presents from the naughties with a big green slime cannon and firework baubles.",
+    "title": "Santa Slays",
+    "description": "Santa’s sleigh has crash-landed on a roof. Defend his pile of presents from the naughties with a big green slime cannon and firework baubles. Pick Easy, Normal or Hard in the game: each has its own board.",
     "thumb": "art/santa-slay.webp",
     "url": "games/santa-slay/index.html",
     "inputs": [
@@ -299,6 +300,7 @@
       "type": "points",
       "note": "How much of Christmas you saved."
     },
+    "shelf": false,
     "status": "test"
   },
   {
@@ -317,6 +319,7 @@
       "type": "points",
       "note": "How much of Christmas the two of you saved."
     },
+    "shelf": false,
     "board": {
       "control": "all",
       "filters": [
@@ -335,8 +338,8 @@
   },
   {
     "id": "santa-slay-coop",
-    "title": "Santa Slays · 2-player co-op · Normal",
-    "description": "Team up: two slime cannons on Santa’s sleigh, one team score.",
+    "title": "Santa Slays · 2-player co-op",
+    "description": "Team up: two slime cannons on Santa’s sleigh, one team score. Pick Easy, Normal or Hard in the game: each has its own board.",
     "thumb": "art/santa-slay.webp",
     "url": "games/santa-slay/index.html?coop",
     "inputs": [
@@ -381,6 +384,7 @@
       "type": "points",
       "note": "How much of Christmas the two of you saved."
     },
+    "shelf": false,
     "board": {
       "control": "all",
       "filters": [
