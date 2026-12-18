@@ -926,7 +926,7 @@ function makeSleigh() {
   for (let k = 0; k < 9; k++) {
     const sd = k % 2 ? 1 : -1, x = PILE_C.x + rnd(-2.4, 2.4), z = sd * rnd(1.75, 2.3), s = rnd(0.5, 0.65), p = makePresent();
     p.scale.setScalar(s); p.position.set(x, groundAt(x, z) + s * 0.4, z); p.rotation.set(sd * 0.7, rnd(0, 3), 0); p.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    scene.add(p); PILE.push({ m: p, gone: false });
+    scene.add(p); PILE.push({ m: p, gone: false, roof: true });
   }
   for (const pr of PILE) pr.pos = pr.m.getWorldPosition(new THREE.Vector3());
   PILE.sort((a, b) => b.pos.y - a.pos.y);   // the naughties take from the top
@@ -934,7 +934,7 @@ function makeSleigh() {
   const pileLight = new THREE.PointLight(0xffc070, 7, 14, 1.5); pileLight.position.copy(PILE_C).add(new THREE.Vector3(0, 3, 0)); scene.add(pileLight);
 }
 const pileLeft = () => PILE.filter(p => !p.gone).length;
-function resetPile() { for (const p of PILE) { p.gone = false; p.m.visible = true; } }
+function resetPile() { for (const p of PILE) { p.gone = false; p.claimed = null; p.m.visible = true; } }
 
 // =====================================================================
 //  PLAYERS
@@ -1341,6 +1341,7 @@ function updateNaughties(dt0) {
     if (N.armed && !N.dead && ARMED_MODES[N.mode] && state === 'play' && !ended) { N.fireT -= dt0; if (N.fireT <= 0) { N.fireT = rnd(...D().fire); naughtyShoot(N); } }
     if (N.power && !N.dead && Math.random() < dt * 10) spark(p.x + rnd(-0.5, 0.5), p.y + rnd(0.3, 1.6), p.z + rnd(-0.5, 0.5), 0, rnd(-1, 0.5), 0, [1, .85, .3], rnd(0.4, 0.8));
     if (N.icon) N.icon.position.y = 1.45 + Math.sin(t * 4) * 0.1;
+    carryAnim(N, dt0);
     if (N.flame) { N.flame.scale.setScalar((1.1 + Math.random() * 0.5) * (N.boost ?? 1)); if (!N.dead) { N.flame.getWorldPosition(_jw); dot(_jw.x, _jw.y, _jw.z, [1, .55, .2], 0.4); } }
     switch (N.mode) {
       case 'demo': {   // the title screen: circling round and round
@@ -1409,9 +1410,21 @@ function updateNaughties(dt0) {
         const st = Math.min(L, N.speed * dt); p.x += dx / L * st; p.z += dz / L * st; p.y = groundAt(p.x, p.z);
         break;
       }
-      case 'grab': {   // reaching into the pile
-        N.arms[0].rotation.z = -2.3 + Math.sin(t * 14) * 0.3; N.arms[1].rotation.z = 2.3 - Math.sin(t * 14) * 0.3;
-        if (N.t > 0.7) steal(N);
+      case 'grab': {   // lunging at its present, both hands out... then up it comes, out of the pile and over its head
+        if (!N.carrying) {
+          const k = clamp01(N.t / GRAB.reach), e = k * k * (3 - 2 * k);
+          p.lerpVectors(N.from, N.reachTo, e);
+          if (N.prey) face(N, N.prey.pos.x - p.x, N.prey.pos.z - p.z);
+          const wig = Math.sin(t * 22) * 0.15;
+          N.arms[0].rotation.set(-1.35 + wig, 0, -0.3); N.arms[1].rotation.set(-1.35 - wig, 0, 0.3);   // reaching out for it
+          N.b.rotation.x = 0.25 * e;
+          if (k >= 1) steal(N);
+        } else {
+          const k = clamp01(N.t / GRAB.lift);
+          N.arms[0].rotation.set(lerp(-1.35, 0, k), 0, lerp(-0.3, -2.6, k)); N.arms[1].rotation.set(lerp(-1.35, 0, k), 0, lerp(0.3, 2.6, k));   // ...and up over its head
+          N.b.rotation.x = 0.25 * (1 - k);
+          if (k >= 1) { N.b.rotation.x = 0; runOff(N); }
+        }
         break;
       }
       case 'flee': {   // a jetpack-naughty with a present: off and away, fast
@@ -1426,7 +1439,7 @@ function updateNaughties(dt0) {
         face(N, dx, dz); walkAnim(N, t, 20);
         const L = Math.hypot(dx, dz), st = Math.min(L, 4.6 * D().flee * dt); if (L > 1e-3) { p.x += dx / L * st; p.z += dz / L * st; }
         p.y = groundAt(p.x, p.z);
-        if (Math.abs(p.z) >= HOME.d / 2 + 0.3 && N.kind === 'ground') {   // a ground-naughty jumps off and legs it across the town
+        if (Math.abs(p.z) >= HOME.d / 2 + 0.3) {   // jumps off the gutter and legs it across the town (para- and ground-naughties alike), still in sight
           N.mode = 'leap'; N.v.set(rnd(-1.5, 1.5), 4, N.side * 5.5 * D().flee); N.t = 0; sfx.pop();
         } else if (Math.abs(p.z) >= HOME.d / 2 + 0.3) {   // ...and off it, with a little parachute
           N.mode = 'glide'; N.chute.visible = true; N.chute.scale.setScalar(0.05);
@@ -1470,20 +1483,50 @@ function updateNaughties(dt0) {
     if (q.t <= 0) { scene.remove(q.m); puddles.splice(i, 1); } else if (q.t < 1) q.m.scale.y = 0.06 * q.t;
   }
 }
+const GRAB = { reach: 0.5, lift: 0.4, carry: 0.45 };   // seconds: lunging at a present, lifting it out, it settling over its head
 function startGrab(N) {
   N.mode = 'grab'; N.t = 0; N.v.set(0, 0, 0);
-  const p = N.g.position; face(N, PILE_C.x - p.x, PILE_C.z - p.z);
+  const p = N.g.position;
+  // it goes for the nearest present no one else is after, among the top of the pile and the ones spilled on the roof
+  // (PILE is sorted top first: a flyer picks from the top few; a ground-naughty can grab one spilled on the roof too)
+  let best = null, bd = 1e9, top = 0;
+  for (const pr of PILE) {
+    if (pr.gone || pr.claimed) continue;
+    const ok = top++ < 5 || (N.kind === 'ground' && pr.roof); if (!ok) continue;
+    const d = pr.pos.distanceTo(p); if (d < bd) { bd = d; best = pr; }
+  }
+  N.prey = best; if (best) best.claimed = N;
+  N.from = p.clone(); N.reachTo = p.clone();
+  if (best) {   // step in close: hands at the present, body just off to the side it came from
+    _tmp.subVectors(p, best.pos); _tmp.y = 0; if (_tmp.lengthSq() < 1e-4) _tmp.set(1, 0, 0);
+    _tmp.setLength(0.75); N.reachTo.copy(best.pos).add(_tmp); N.reachTo.y = Math.max(groundAt(N.reachTo.x, N.reachTo.z), best.pos.y - 0.95);
+    face(N, best.pos.x - p.x, best.pos.z - p.z);
+  }
   N.legs[0].rotation.x = N.legs[1].rotation.x = 0;
 }
 // a naughty takes a present off the top of the pile: the needle swings towards NAUGHTY, and off it goes with it
 function steal(N) {
-  const pr = PILE.find(q => !q.gone);
+  const pr = N.prey && !N.prey.gone ? N.prey : PILE.find(q => !q.gone && !q.claimed) || PILE.find(q => !q.gone);
   if (!pr) { endRound('ruined'); return; }
-  pr.gone = true; pr.m.visible = false;
-  N.carrying = true; N.present.visible = true;
-  N.arms[0].rotation.set(0, 0, -2.6); N.arms[1].rotation.set(0, 0, 2.6);
-  floatText('🎁 Stolen!', pr.pos, 'bad'); glitter(pr.pos, 30, 3, [[.8, .3, 1], [1, .85, .3]]); sfx.steal();
+  pr.gone = true; pr.claimed = null; pr.m.visible = false;
+  // the very present it grabbed comes away in its hands: a copy takes the pile one's place, then glides up over its head
+  const c = pr.m.clone(); c.visible = true; N.g.updateMatrixWorld(true); pr.m.updateMatrixWorld(true); N.b.attach(c);
+  N.carry = c; N.carryK = 0; N.carryP = c.position.clone(); N.carryQ = c.quaternion.clone(); N.carryS = c.scale.x;
+  N.carrying = true; N.present.visible = false;
+  floatText('🎁 Stolen!', pr.pos, 'bad'); glitter(pr.pos, 18, 2, [[.8, .3, 1], [1, .85, .3]]); sfx.steal();
   nudge(-NEEDLE.steal); updateHUD();
+  N.t = 0;
+}
+// the stolen present settling into its hands, held up over its head
+const _cq = new THREE.Quaternion();
+function carryAnim(N, dt) {
+  if (!N.carry || N.carryK >= 1) return;
+  N.carryK = Math.min(1, N.carryK + dt / GRAB.carry); const e = N.carryK * N.carryK * (3 - 2 * N.carryK);
+  N.carry.position.lerpVectors(N.carryP, N.present.position, e);
+  N.carry.quaternion.slerpQuaternions(N.carryQ, _cq, e);
+  N.carry.scale.setScalar(lerp(N.carryS, 0.55, e));
+}
+function runOff(N) {
   if (N.kind === 'jet') { N.mode = 'flee'; N.v.set(0, 6, 0); }
   else { N.mode = 'dash'; N.side = N.side || (N.g.position.z >= 0 ? 1 : -1); }
   N.t = 0;
@@ -1507,7 +1550,9 @@ function slay(N, pl, pos, how) {
   N.mode = 'fall'; N.t = 0; N.spin = rnd(-6, 6);
   N.v.multiplyScalar(0.25); N.v.y = Math.max(N.v.y, 2);
   N.chute.visible = false; if (N.flame) N.flame.visible = false; if (N.icon) N.icon.visible = false; N.glow.visible = false;
-  if (N.carrying) { N.present.visible = false; const d = makePresent(); d.scale.setScalar(0.45); d.position.copy(pos); addDebris(d, new THREE.Vector3(rnd(-2, 2), 4, rnd(-2, 2)), 5, 4); }
+  if (N.prey && !N.carrying) { N.prey.claimed = null; N.prey = null; }
+  if (N.carry) N.carry.visible = false;
+  if (N.carrying) { N.present.visible = false; const d = N.carry ? N.carry.clone() : makePresent(); d.visible = true; d.quaternion.identity(); d.scale.setScalar(0.45); d.position.copy(pos);   /* drops the very present it took */ addDebris(d, new THREE.Vector3(rnd(-2, 2), 4, rnd(-2, 2)), 5, 4); }
   if (how === 'flak') { N.core.material = N_DAZED; N.spikes.material = N_DAZED; glitter(pos, 40, 5); }
   else { N.slime.visible = true; N.spikes.visible = false; for (const a of [...N.arms, ...N.legs]) a.visible = false; gooBurst(pos, 8, N.v); }
   return true;
@@ -2419,6 +2464,8 @@ function rating(s) {
   if (twoP) s /= 1.5;   // a pair has two cannons: the bar's a bit higher
   return s >= 20000 ? '🌟 Christmas HERO' : s >= 13000 ? '🎅 Santa’s favourite' : s >= 8000 ? '🎄 Top of the Nice List' : s >= 4000 ? '🙂 A good little helper' : '😈 The naughties had a good night';
 }
+// Play again: straight into a fresh round, no page reload, so full screen (and the arcade's) stays on
+function again() { rp.start(twoP ? 2 : 1); }
 function showResults(reason) {
   const title = { saved: 'Christmas is saved!', dawn: 'Dawn! You held off the naughties.', ruined: 'The naughties ruined Christmas!', slimed: 'Slimed out! The naughties gunked up your view.' }[reason];
   const [a, b] = players, bestKey = KEY + (twoP ? '.coopdefend' : '.defend') + (diff === 'normal' ? '' : '.' + diff);   // new names: the old versions' scores don't count here
@@ -2444,7 +2491,7 @@ function showResults(reason) {
            : `<div class="stat">Your best: <b>${fmtN(Math.max(best, top))}</b></div>`}
     ${arcadePostBlock()}
     <div class="rxp-modes"><button data-m="again">Play again</button><button class="ghost" data-m="home">⌂ Main menu</button>${isFull() ? '<button class="ghost" data-m="fs">⤡ Exit full screen</button>' : ''}</div>`,
-    m => m.startsWith('post') ? postRun(+m.slice(4)) : m === 'fs' ? (toggleFull(), $('card').querySelector('[data-m="fs"]')?.remove()) : m === 'home' ? location.reload() : location.reload());
+    m => m.startsWith('post') ? postRun(+m.slice(4)) : m === 'fs' ? (toggleFull(), $('card').querySelector('[data-m="fs"]')?.remove()) : m === 'home' ? location.reload() : again());
   const t0 = performance.now(), bills = [...$('card').querySelectorAll('.bill')], tg = [...active().map(p => p.score), ...(twoP ? [top] : [])];
   const tally = () => { const k = Math.min(1, (performance.now() - t0) / 2000), e = 1 - Math.pow(1 - k, 3); bills.forEach((el, i) => el.textContent = fmtN(tg[i] * e)); if (k < 1) requestAnimationFrame(tally); };
   tally();
