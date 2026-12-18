@@ -440,9 +440,18 @@ async function hydrateThumbs() {
 function renderControlFilter() {
   // CONTROL_FILTERS is "all", the hand-wheels group, then every control, so
   // the whole list comes from the SDK and a new control appears here on its own.
-  el.fControl.innerHTML = Rexy.CONTROL_FILTERS
+  // A game can trim the list in games.json (board.filters: [[value, label], ...]), e.g. Santa Slays' co-op
+  // boards offer just Everything and Hand wheels, since a team often plays on two different controllers.
+  el.fControl.innerHTML = filterList(activeGame)
     .map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("");
   el.fControl.value = filterControl;
+}
+function filterList(g) { return (g && g.board && Array.isArray(g.board.filters) && g.board.filters.length) ? g.board.filters : Rexy.CONTROL_FILTERS; }
+// the best filter on this game's list for a run on `control`: the one asked for if it's there, else one that covers it
+function fitFilter(g, want, control) {
+  const ks = filterList(g).map(([k]) => k);
+  if (ks.includes(want) && (!control || Rexy.filterCovers(want, control))) return want;
+  return ks.find((k) => k !== "all" && control && Rexy.filterCovers(k, control)) || (ks.includes("all") ? "all" : ks[0]);
 }
 el.fControl.onchange = () => { filterControl = el.fControl.value; loadBoard(); };
 el.fPeriod.querySelectorAll("button").forEach((b) => {
@@ -798,6 +807,14 @@ addEventListener("message", (e) => {
   const d = e.data;
   if (!d || typeof d !== "object") return;
 
+  // One game can post to several boards (Santa Slays: a board per difficulty, solo and co-op). If the run went
+  // to a sibling board on the same shelf, show that board beside the game; the game itself keeps running.
+  if (d.type === "rexy:gameover" && activeGame && d.id !== activeGame.id) {
+    const sib = GAMES.find((x) => x.id === d.id);
+    if (sib && groupOf(sib) && groupOf(sib) === groupOf(activeGame)) {
+      activeGame = sib; el.gTitle.textContent = sib.title; filterControl = defaultFilter(sib); renderControlFilter();
+    }
+  }
   if (d.type === "rexy:gameover" && activeGame && d.id === activeGame.id) {
     // Don't hide their own run, and don't quote them a rank against a board
     // they are not looking at. The game says which board it had its run ranked
@@ -805,7 +822,7 @@ addEventListener("message", (e) => {
     // cover the run, move to that board rather than to "all".
     const ranked = d.board || d.control || "all";
     if (d.control && !Rexy.filterCovers(filterControl, d.control)) {
-      filterControl = Rexy.filterCovers(ranked, d.control) ? ranked : d.control;
+      filterControl = fitFilter(activeGame, Rexy.filterCovers(ranked, d.control) ? ranked : d.control, d.control);
       renderControlFilter();
     }
     loadBoard();
@@ -819,7 +836,7 @@ addEventListener("message", (e) => {
   if (d.type === "rexy:fullscreen" && activeGame) { goFull(); return; }
   if (d.type === "rexy:control" && activeGame && d.id === activeGame.id && d.control) {
     if (filterControl !== d.control && !Rexy.filterCovers(filterControl, d.control)) {
-      filterControl = d.control;
+      filterControl = fitFilter(activeGame, d.control, d.control);
       renderControlFilter();
       loadBoard();
     }

@@ -248,8 +248,26 @@
     "status": "live"
   },
   {
+    "id": "santa-slay-easy",
+    "title": "Santa Slays · Easy",
+    "description": "Santa’s sleigh has crash-landed on a roof. Defend his pile of presents from the naughties with a big green slime cannon and firework baubles. Fewer, slower naughties.",
+    "thumb": "art/santa-slay.webp",
+    "url": "games/santa-slay/index.html?diff=easy",
+    "inputs": [
+      "rexy_wheels",
+      "mouse",
+      "gamepad",
+      "touchscreen"
+    ],
+    "score": {
+      "type": "points",
+      "note": "How much of Christmas you saved."
+    },
+    "status": "test"
+  },
+  {
     "id": "santa-slay",
-    "title": "Santa Slays",
+    "title": "Santa Slays · Normal",
     "description": "Santa’s sleigh has crash-landed on a roof. Defend his pile of presents from the naughties with a big green slime cannon and firework baubles.",
     "thumb": "art/santa-slay.webp",
     "url": "games/santa-slay/index.html",
@@ -266,9 +284,59 @@
     "status": "test"
   },
   {
+    "id": "santa-slay-hard",
+    "title": "Santa Slays · Hard",
+    "description": "Santa’s sleigh has crash-landed on a roof. Defend his pile of presents from the naughties with a big green slime cannon and firework baubles. More naughties, faster, and they shoot back sooner.",
+    "thumb": "art/santa-slay.webp",
+    "url": "games/santa-slay/index.html?diff=hard",
+    "inputs": [
+      "rexy_wheels",
+      "mouse",
+      "gamepad",
+      "touchscreen"
+    ],
+    "score": {
+      "type": "points",
+      "note": "How much of Christmas you saved."
+    },
+    "status": "test"
+  },
+  {
+    "id": "santa-slay-coop-easy",
+    "title": "Santa Slays · 2-player co-op · Easy",
+    "description": "Team up: two slime cannons on Santa’s sleigh, one team score. Fewer, slower naughties.",
+    "thumb": "art/santa-slay.webp",
+    "url": "games/santa-slay/index.html?coop&diff=easy",
+    "inputs": [
+      "rexy_wheels",
+      "mouse",
+      "gamepad",
+      "touchscreen"
+    ],
+    "score": {
+      "type": "points",
+      "note": "How much of Christmas the two of you saved."
+    },
+    "board": {
+      "control": "all",
+      "filters": [
+        [
+          "all",
+          "Everything"
+        ],
+        [
+          "wheels",
+          "Hand wheels"
+        ]
+      ],
+      "note": "Co-op teams mix controllers, so this board has just two choices."
+    },
+    "status": "test"
+  },
+  {
     "id": "santa-slay-coop",
-    "title": "Santa Slays · 2-player co-op",
-    "description": "Team up: two slime cannons on Santa’s sleigh. A pair goes on this board together, with one team score.",
+    "title": "Santa Slays · 2-player co-op · Normal",
+    "description": "Team up: two slime cannons on Santa’s sleigh, one team score.",
     "thumb": "art/santa-slay.webp",
     "url": "games/santa-slay/index.html?coop",
     "inputs": [
@@ -280,6 +348,52 @@
     "score": {
       "type": "points",
       "note": "How much of Christmas the two of you saved."
+    },
+    "board": {
+      "control": "all",
+      "filters": [
+        [
+          "all",
+          "Everything"
+        ],
+        [
+          "wheels",
+          "Hand wheels"
+        ]
+      ],
+      "note": "Co-op teams mix controllers, so this board has just two choices."
+    },
+    "status": "test"
+  },
+  {
+    "id": "santa-slay-coop-hard",
+    "title": "Santa Slays · 2-player co-op · Hard",
+    "description": "Team up: two slime cannons on Santa’s sleigh, one team score. More naughties, faster, and they shoot back sooner.",
+    "thumb": "art/santa-slay.webp",
+    "url": "games/santa-slay/index.html?coop&diff=hard",
+    "inputs": [
+      "rexy_wheels",
+      "mouse",
+      "gamepad",
+      "touchscreen"
+    ],
+    "score": {
+      "type": "points",
+      "note": "How much of Christmas the two of you saved."
+    },
+    "board": {
+      "control": "all",
+      "filters": [
+        [
+          "all",
+          "Everything"
+        ],
+        [
+          "wheels",
+          "Hand wheels"
+        ]
+      ],
+      "note": "Co-op teams mix controllers, so this board has just two choices."
     },
     "status": "test"
   }

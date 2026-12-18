@@ -220,6 +220,9 @@ const DIFF = {
   hard:   { name: 'Hard',   cap: [5, 13], every: 1,    speed: 1,    ground: 3, jetFrom: 35, fire: [3.5, 6], miss: 0.9, pts: 1.4, assist: 2.5, flee: 1 },
 };
 let diff = store.get('diff', 'normal'); if (!DIFF[diff]) diff = 'normal';
+{ const q = (location.search.match(/[?&]diff=(\w+)/) || [])[1]; if (DIFF[q]) diff = q; }   /* an arcade card (e.g. ?diff=hard) opens on its own difficulty */
+/* one board per difficulty, solo and co-op: santa-slay(-coop) is Normal, then -easy / -hard */
+const boardId = (coop, d) => (coop ? GAME_ID_COOP : GAME_ID) + (d === 'normal' ? '' : '-' + d);
 let tipsOn = store.get('tips', '1') !== '0';   // labels & tips (names over naughties, hints)
 const D = () => DIFF[diff], P = x => Math.round(x * D().pts);
 const ARM_AT = 60;                                   // after the first minute the naughties shoot back
@@ -2565,18 +2568,22 @@ function controlFor(i) {
   const want = d === 'touch' ? 'touchscreen' : d === 'gamepad' ? (c.rexy ? 'rexy_wheels' : 'gamepad') : d === 'keyboard' ? 'keyboard' : 'mouse';
   return (ARC.controls || []).some(([k]) => k === want) ? want : 'mouse';
 }
+/* co-op boards are just Hand wheels and Everything: a pair both on hand wheels goes on both, anyone else on Everything */
+const coopOther = () => [0, 1].map(controlFor).find(c => c !== 'rexy_wheels') || 'mouse';
+const coopWheels = () => controlFor(0) === 'rexy_wheels' && controlFor(1) === 'rexy_wheels';
+const coopOpts = () => `<option value="rexy_wheels"${coopWheels() ? ' selected' : ''}>🎡 Both on hand wheels</option><option value="${coopOther()}"${coopWheels() ? '' : ' selected'}>Something else (Everything board)</option>`;
 function arcadePostBlock() {
   if (!rp.inArcade) return '';
   if (!ARC.on || ARC.note) return `<div class="arcpost"><div class="postnote">🏆 ${escH(ARC.note || 'Connecting to the arcade board…')}</div></div>`;
   const opts = ctl => ARC.controls.map(([k, l]) => `<option value="${k}"${k === ctl ? ' selected' : ''}>${escH(l)}</option>`).join('');
   if (twoP) {   // co-op: the pair goes on the 2-player board together, with one team score
     const done = ARC.posted[0], score = teamScore();
-    if (done) return `<div class="arcpost"><h3>🏆 2-player co-op board</h3><div class="postrow"><b>${escH(done.name)}</b> · ${fmtN(score)}</div><div class="postnote">${done.html}</div></div>`;
-    return `<div class="arcpost"><h3>🏆 Put your team on the 2-player co-op board</h3>
+    if (done) return `<div class="arcpost"><h3>🏆 ${DIFF[diff].name} co-op board</h3><div class="postrow"><b>${escH(done.name)}</b> · ${fmtN(score)}</div><div class="postnote">${done.html}</div></div>`;
+    return `<div class="arcpost"><h3>🏆 Put your team on the ${DIFF[diff].name} co-op board</h3>
       <div class="postrow"><span class="who">P1</span><input id="pnm0" maxlength="20" autocomplete="off" spellcheck="false" placeholder="${ARC.name ? escH(ARC.name) : 'Name'}" aria-label="Player 1's name">
         <span class="who">P2</span><input id="pnm1" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Name" aria-label="Player 2's name"></div>
       <div class="postrow"><span class="who">Team</span><input id="pteam" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Team name (optional)" aria-label="Team name"></div>
-      <div class="postrow"><select id="pctl0" aria-label="What you played with">${opts(controlFor(0))}</select><button class="seg" data-m="post0">Post ${fmtN(score)}</button></div>
+      <div class="postrow"><select id="pctl0" aria-label="Which board">${coopOpts()}</select><button class="seg" data-m="post0">Post ${fmtN(score)}</button></div>
       <div class="postnote" id="pnote0"></div></div>`;
   }
   const pl = players[0], done = ARC.posted[0];
@@ -2584,7 +2591,7 @@ function arcadePostBlock() {
     : `<div class="postrow"><input id="pnm0" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${ARC.name ? escH(ARC.name) : 'Name'}" aria-label="Name on the board">
       <select id="pctl0" aria-label="What you played with">${opts(controlFor(0))}</select>
       <button class="seg" data-m="post0">Post ${fmtN(pl.score)}</button></div><div class="postnote" id="pnote0"></div>`;
-  return `<div class="arcpost"><h3>🏆 Put it on the Rexy Arcade board</h3>${row}<div class="postnote">Someone else playing? Put their name in.</div></div>`;
+  return `<div class="arcpost"><h3>🏆 Put it on the ${DIFF[diff].name} board</h3>${row}<div class="postnote">Someone else playing? Put their name in.</div></div>`;
 }
 async function postRun(i) {
   const btn = $('card').querySelector(`[data-m="post${i}"]`), note = $('pnote' + i);
@@ -2594,15 +2601,15 @@ async function postRun(i) {
   if (twoP && !n1 && !ARC.name) { note.textContent = 'Put Player 1’s name in first.'; note.className = 'postnote err'; return; }
   btn.disabled = true; note.className = 'postnote'; note.textContent = 'Posting…';
   try {
-    const control = $('pctl0')?.value || controlFor(0), id = twoP ? GAME_ID_COOP : GAME_ID;
+    const control = $('pctl0')?.value || controlFor(0), id = boardId(twoP, diff), board = twoP ? (control === 'rexy_wheels' ? 'wheels' : 'all') : null;
     const score = Math.round(twoP ? teamScore() : players[0].score);
     const team = ($('pteam')?.value || '').trim(), pair = `${n1 || ARC.name} & ${n2}`;
     const playerName = twoP ? (team ? (`${team} (${pair})`.length <= 40 ? `${team} (${pair})` : team) : pair) : (n1 || null);
     const st = pl => ({ score: Math.round(pl.score), ...pl.stats, presentsLeft: pileLeft(), needle: +needle.toFixed(2), difficulty: diff, lasted: Math.round(ROUND - timeLeft) });
     const meta = twoP ? { players: 2, mode: 'coop', team: team || null, names: [n1 || ARC.name, n2], p1: st(players[0]), p2: st(players[1]) } : { players: 1, ...st(players[0]) };
-    const r = await ARC.Rexy.submitScore(id, control, score, { playerName, meta });
+    const r = await ARC.Rexy.submitScore(id, control, score, { playerName, meta, board });
     ARC.posted[i] = { name: r.name || playerName || ARC.name || 'You', html: r.rank ? `On the board at <b>#${r.rank}</b>.` : 'Posted.' };
-    try { window.parent.postMessage({ type: 'rexy:gameover', id, control, score, rank: r.rank }, location.origin); } catch (e) {}
+    try { window.parent.postMessage({ type: 'rexy:gameover', id, control, score, rank: r.rank, board: board || undefined }, location.origin); } catch (e) {}
     const box = $('card').querySelector('.arcpost'); if (box) box.outerHTML = arcadePostBlock();
   } catch (e) { btn.disabled = false; note.className = 'postnote err'; note.textContent = 'Couldn’t post: ' + (e && e.message || e); }
 }
