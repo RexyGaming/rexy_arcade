@@ -140,6 +140,15 @@ body.quest #quest{display:block}
 body.quest:not(.two) #dial,body.quest:not(.two) #roofWarn,.pane.inq .cross,.pane.inq .mini,.pane.inq .warn,.pane.inq .splat,.pane.inq .me,.pane.inq .frenzy,.pane.inq .dwell,.pane.inq .scope,.pane.inq .hov{display:none!important}
 @media (max-height:450px){#dial{transform:translateX(-50%) scale(.68)}#roofWarn{top:104px;font-size:16px}
   .me{transform:scale(.75);transform-origin:0 100%}}
+/* the score: just the number, no box (Rob, 19 Dec); whose it is shows by where it sits */
+.me.panel{background:none;border:0;padding:0;min-width:0}
+.me .who{display:none}
+/* the bauble icon, the same everywhere: the ammo row, the touch button, the badge over a naughty, labels and banners */
+.bb{display:inline-block;position:relative;width:.85em;height:.85em;margin:0 .12em;vertical-align:-.08em;border-radius:50%;border:.09em solid #ffd76e;
+  background:radial-gradient(circle at 35% 30%,#fff3c4,#e0243f 55%,#7e0a1c);box-shadow:0 0 .35em #ffc93c;box-sizing:border-box}
+.bb::before{content:'';position:absolute;left:50%;top:-.3em;width:.38em;height:.22em;margin-left:-.19em;background:#ffc93c;border-radius:.06em}
+.rxp-tb .bb{font-size:26px;margin:0}
+@media (max-height:450px){.rxp-tb .bb{font-size:22px}}
 /* ---- HUD layout (Rob, 19 Dec): a smaller dial; 1P on a touchscreen has the dial and map down the left;
    2P has one dial in the middle of the split and each player's map in their outer top corner ---- */
 #dial{width:150px;padding:3px 8px 4px}
@@ -168,6 +177,15 @@ body.two .pane[data-i="1"].touchctl .mini{--mmtop:calc(70px + var(--st,0px))}   
 body.two .pane.touchctl .me{top:calc(var(--mmtop,14px) + var(--mm) + 10px)}
 body.two .pane[data-i="0"].touchctl .me{--mmtop:calc(14px + var(--st,0px))}
 body.two .pane[data-i="1"].touchctl .me{--mmtop:calc(70px + var(--st,0px))}
+/* 2 players dragging the screen to aim (no thumb stick): Fire, Aim and Bauble go in each player's outer bottom corner,
+   so both pairs of hands aren't crowded at the split. With the thumb stick they stay as the template has them. */
+body.rxp-two .rxp-pane.dragmode[data-i="0"] .rxp-b0{right:auto;left:calc(22px + var(--sl,0px))}
+body.rxp-two .rxp-pane.dragmode[data-i="0"] .rxp-b1{right:auto;left:calc(124px + var(--sl,0px))}
+body.rxp-two .rxp-pane.dragmode[data-i="0"] .rxp-b2{right:auto;left:calc(38px + var(--sl,0px))}
+body.rxp-two .rxp-pane.dragmode[data-i="1"] .rxp-b0{left:auto;right:calc(22px + var(--sr,0px))}
+body.rxp-two .rxp-pane.dragmode[data-i="1"] .rxp-b1{left:auto;right:calc(124px + var(--sr,0px))}
+body.rxp-two .rxp-pane.dragmode[data-i="1"] .rxp-b2{left:auto;right:calc(38px + var(--sr,0px))}
+@media (max-height:450px){body.rxp-two .rxp-pane.dragmode[data-i="0"] .rxp-b1{left:calc(106px + var(--sl,0px))}body.rxp-two .rxp-pane.dragmode[data-i="1"] .rxp-b1{right:calc(106px + var(--sr,0px))}}
 @media (max-height:450px){body.two .pane.touchctl .mini{--mm:clamp(66px,17vmin,96px)}body.two .pane.touchctl .me{--mm:clamp(66px,17vmin,96px)}}
 </style>
 <script>
@@ -1161,14 +1179,16 @@ function nudge(d) {
   if (needle >= 1) endRound('saved'); else if (needle <= -1) endRound('ruined');
 }
 const teamScore = () => active().reduce((s, pl) => s + pl.score, 0);
-function banner(text, green) { const b = $('banner'); b.textContent = text; b.className = green ? 'green' : ''; void b.offsetWidth; b.classList.add('show'); }
+const BB = '<i class="bb"></i>';   // the bauble icon (CSS above), in place of the 🎆 emoji wherever text shows on screen
+const withBB = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/🎆/g, BB);
+function banner(text, green) { const b = $('banner'); b.innerHTML = withBB(text); b.className = green ? 'green' : ''; void b.offsetWidth; b.classList.add('show'); }
 const _v = new THREE.Vector3();
 // pop-up text over a spot in the world, in every player's view that can see it
 function floatText(text, pos, cls) {
   for (const pl of active()) {
     _v.copy(pos).project(pl.cam);
     if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) continue;
-    const vp = vpOf(pl.idx), d = document.createElement('div'); d.className = 'float' + (cls ? ' ' + cls : ''); d.textContent = text;
+    const vp = vpOf(pl.idx), d = document.createElement('div'); d.className = 'float' + (cls ? ' ' + cls : ''); d.innerHTML = withBB(text);
     d.style.left = ((_v.x + 1) / 2 * vp.w) + 'px'; d.style.top = ((1 - _v.y) / 2 * vp.h) + 'px';
     pl.hud.pane.appendChild(d); setTimeout(() => d.remove(), 1300);
   }
@@ -1196,7 +1216,7 @@ function updateHover(pl) {
   }
   if (!best) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
   const N = best.N; el.style.display = '';
-  setTxt(el, labelFor(N)); setCls(el, 'tag hov ' + (N.carrying || N.power ? 'gold' : 'bad'));
+  setHtml(el, withBB(labelFor(N))); setCls(el, 'tag hov ' + (N.carrying || N.power ? 'gold' : 'bad'));
   N.b.localToWorld(_tp.set(0, N.mode === 'chute' ? 3.6 : 1.3, 0)); _v.copy(_tp).project(pl.cam);
   const vp = vpOf(pl.idx), hw = el.offsetWidth / 2 + 6;
   el.style.left = Math.max(hw, Math.min(vp.w - hw, (_v.x + 1) / 2 * vp.w)) + 'px'; el.style.top = Math.max(40, (1 - _v.y) / 2 * vp.h) + 'px';
@@ -1282,7 +1302,12 @@ const POWER_MATS = {};
 for (const k of Object.keys(POWERS)) {
   const tex = canvasTex(128, 128, (g, w) => {
     const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,230,120,.95)'); gr.addColorStop(0.55, 'rgba(255,200,60,.55)'); gr.addColorStop(1, 'rgba(255,200,60,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, w, w); g.font = '64px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(POWERS[k].icon, 64, 68);
+    g.fillStyle = gr; g.fillRect(0, 0, w, w);
+    if (k === 'baubles') {   // drawn like the ammo row's bauble: red glass, gold rim and cap
+      g.fillStyle = '#ffc93c'; g.fillRect(55, 28, 18, 11);
+      const bg = g.createRadialGradient(56, 60, 2, 64, 70, 30); bg.addColorStop(0, '#fff3c4'); bg.addColorStop(0.55, '#e0243f'); bg.addColorStop(1, '#7e0a1c');
+      g.beginPath(); g.arc(64, 70, 29, 0, Math.PI * 2); g.fillStyle = bg; g.fill(); g.lineWidth = 4; g.strokeStyle = '#ffd76e'; g.stroke();
+    } else { g.font = '64px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(POWERS[k].icon, 64, 68); }
   });
   POWER_MATS[k] = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
 }
@@ -2485,7 +2510,7 @@ const rp = createPlayers({
     { id: 'fire', label: 'Fire', verb: 'fire slime', keys: ['KeyX', 'Comma'], pad: 'RT', shared: ['LT', 'RT'], mouse: 0, touch: 'FIRE' },
     { id: 'zoom', label: 'Zoom', verb: 'look down the sight', keys: ['KeyZ', 'KeyM'], pad: 'LT', shared: ['LB', 'RB'], mouse: 2, touch: 'AIM', latch: true },
     // 🎆 the bauble launcher has its own button (when you've got baubles)
-    { id: 'bauble', label: 'Bauble', verb: 'launch a firework bauble', keys: ['KeyC', 'Period'], pad: 'RB', shared: [10, 11], mouse: 1, touch: '🎆' },
+    { id: 'bauble', label: 'Bauble', verb: 'launch a firework bauble', keys: ['KeyC', 'Period'], pad: 'RB', shared: [10, 11], mouse: 1, touch: BB },
   ],
   rexyButtons: [0, 2, 1],   // Rexy Wheels joystick: fire, zoom, bauble
   howTo: () => [
