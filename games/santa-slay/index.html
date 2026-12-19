@@ -1205,7 +1205,7 @@ function award(pl, pts, pos, text, cls) { if (!pl) return; pl.score += pts; floa
 const NAMES = { para: '🪂 Para-naughty', jet: '🎒 Jetpack-naughty', ground: '🧗 Ground-naughty' };
 const _td = new THREE.Vector3(), _tp = new THREE.Vector3(), _tq = new THREE.Vector3();
 function labelFor(N) {
-  return NAMES[N.kind] + (N.mode === 'snatch' ? ' · after the present!' : N.carrying ? ' · 🎁 running off with a present!' : N.power ? ` · ${POWERS[N.power].icon} ${POWERS[N.power].name}` : '');
+  return NAMES[N.kind] + (N.mode === 'snatch' ? ' · after the present!' : N.mode === 'lurk' ? ' · waiting to snatch a present' : N.carrying ? ' · 🎁 running off with a present!' : N.power ? ` · ${POWERS[N.power].icon} ${POWERS[N.power].name}` : '');
 }
 function updateHover(pl) {
   const el = pl.hud.hov; let best = null;
@@ -1486,6 +1486,15 @@ function updateNaughties(dt0) {
         const hv = Math.hypot(N.v.x, N.v.z);   // lean into the swoop; turn to face where it's going (the sleigh when hovering)
         N.face = angTo(N.face, hv > 2 ? Math.atan2(N.v.x, N.v.z) : Math.atan2(PILE_C.x - p.x, PILE_C.z - p.z), Math.min(1, dt * 5));
         N.g.rotation.set(0, N.face, 0); N.b.rotation.x = Math.min(0.6, hv * 0.05);
+        break;
+      }
+      case 'lurk': {   // hanging about high over the town during a 2-player quest, waiting for a present to go up
+        const q = quest; if (!q) { N.mode = 'in'; N.hop = 0; break; }
+        N.lurkA += N.lurkW * dt;
+        _md.set(q.P0.x + Math.cos(N.lurkA) * N.lurkR, N.lurkY + Math.sin(t * 0.9 + N.lurkR) * 1.2, q.P0.z + Math.sin(N.lurkA) * N.lurkR).sub(p);
+        N.v.lerp(_md.multiplyScalar(1.1).clampLength(0, 16), Math.min(1, dt * 1.5));
+        p.addScaledVector(N.v, dt); N.boost = 0.8;
+        N.face = angTo(N.face, Math.atan2(N.v.x, N.v.z), Math.min(1, dt * 3)); N.g.rotation.set(0, N.face, 0); N.b.rotation.x = Math.min(0.5, Math.hypot(N.v.x, N.v.z) * 0.04);
         break;
       }
       case 'snatch': {   // racing to meet the present in mid-air
@@ -2155,13 +2164,29 @@ function qLaunch() {
   Q_PRESENT.visible = true;
 }
 // fly the present (with the wind) and bounce it off chimneys and roofs, all in one go, so the camera knows where it's going
+// 2-player quest: a couple of jetpack-naughties hang about high in the sky ("lurkers"), in plain sight and shootable.
+// When a present's launched, one of them dives for it. Slime them first and the present's safe; each comes back after a while.
+const LURK = { n: 2, back: 25, h: [24, 30], r: [26, 38] };
+function spawnLurker() {
+  const N = spawnJet(); N.power = null; if (N.icon) N.icon.visible = false;
+  Object.assign(N, { mode: 'lurk', lurker: true, lurkA: rnd(0, Math.PI * 2), lurkR: rnd(...LURK.r), lurkY: RY + rnd(...LURK.h), lurkW: rnd(0.1, 0.18) * (Math.random() < 0.5 ? -1 : 1) });
+  return N;
+}
+function updateLurkers(dt) {
+  const q = quest; if (!twoP || q.phase === 'done') return;
+  const live = naughties.filter(N => N.lurker && !N.dead && N.mode === 'lurk').length;
+  if (q.lurkLive == null) { q.lurkLive = 0; q.lurkT = 0.5; }
+  if (live < q.lurkLive) q.lurkT = Math.max(q.lurkT, LURK.back);   // one's been slimed (or has gone for a present): its replacement takes a while
+  q.lurkLive = live; q.lurkT -= dt;
+  if (live < LURK.n && q.lurkT <= 0) { spawnLurker(); q.lurkLive++; q.lurkT = live + 1 < LURK.n ? 1.5 : 0; }
+}
 function sendSnatcher(F) {
-  if (Math.random() > 0.6 || F.tImp < 3) return;
+  if (F.tImp < 3) return;
   const tS = Math.max(1.6, Math.min(F.tImp - 1.2, F.tApex * rnd(0.8, 1.25))), at = F.path[Math.min(F.path.length - 1, Math.round(tS * 120))].clone();
-  const side = Math.random() < 0.5 ? -1 : 1, a = Math.atan2(at.z - quest.P0.z, at.x - quest.P0.x) + side * Math.PI / 2;
-  const N = spawnJet(); N.g.position.set(at.x + Math.cos(a) * 26, at.y + rnd(-3, 4), at.z + Math.sin(a) * 26);
-  Object.assign(N, { mode: 'snatch', snT: tS, snAt: at, power: null }); if (N.icon) N.icon.visible = false;
-  N.v.set(0, 0, 0);
+  let N = null, best = Infinity;   // the nearest lurker goes for it; none left = the present's safe
+  for (const L of naughties) if (L.lurker && !L.dead && L.mode === 'lurk') { const d = L.g.position.distanceTo(at); if (d < best) { best = d; N = L; } }
+  if (!N) return;
+  Object.assign(N, { mode: 'snatch', snT: tS, snAt: at });
   banner(`⚠️ ${players[1 - quest.pi].name}: a naughty’s after the present!`);
 }
 function snatched(N) {   // got it: off it goes with the present
@@ -2250,7 +2275,7 @@ function endQuest() {
 }
 function leaveQuest() {
   const pl = players[quest.pi];
-  for (const N of naughties) if (N.mode === 'snatch') { N.mode = 'in'; N.hop = 0; }
+  for (const N of naughties) if (N.mode === 'snatch' || N.mode === 'lurk') { N.mode = 'in'; N.hop = 0; }
   quest = null; document.body.classList.remove('quest'); questLayout(false);
   BEACON.visible = AIM_RING.visible = Q_PRESENT.visible = false;
   pl.cam.fov = 70; pl.cam.updateProjectionMatrix();
@@ -2259,6 +2284,7 @@ function leaveQuest() {
 }
 function updateQuest(dt) {
   const q = quest; q.t += dt;
+  updateLurkers(dt);
   // the wind: drifts round and gusts, never still for long
   const w = q.wind; w.t -= dt;
   if (w.t <= 0) { w.t = rnd(5, 9); w.ta = w.a + rnd(-1.1, 1.1); w.ts = rnd(0.12, 0.8); }
@@ -2727,13 +2753,18 @@ async function postRun(i) {
   if (ARC.posted[i] || !btn || btn.disabled) return;
   const n1 = ($('pnm0')?.value || '').trim(), n2 = ($('pnm1')?.value || '').trim();
   if (twoP && !n2) { note.textContent = 'Put Player 2’s name in first.'; note.className = 'postnote err'; return; }
+  if ([n1, n2].some(n => n && n.length < 2)) { note.textContent = 'Names need at least 2 letters.'; note.className = 'postnote err'; return; }
   if (twoP && !n1 && !ARC.name) { note.textContent = 'Put Player 1’s name in first.'; note.className = 'postnote err'; return; }
   btn.disabled = true; note.className = 'postnote'; note.textContent = 'Posting…';
   try {
     const control = $('pctl0')?.value || controlFor(0), id = boardId(twoP, diff), board = twoP ? (control === 'rexy_wheels' ? 'wheels' : 'all') : null;
     const score = Math.round(twoP ? teamScore() : players[0].score);
-    const team = ($('pteam')?.value || '').trim(), pair = `${n1 || ARC.name} & ${n2}`;
-    const playerName = twoP ? (team ? (`${team} (${pair})`.length <= 40 ? `${team} (${pair})` : team) : pair) : (n1 || null);
+    // the board takes names of 2 to 24 letters: a team shows as its team name (with the pair if it fits), else the pair,
+    // shortened to fit. Everyone's full names still go with the score (meta.names / meta.team).
+    const team = ($('pteam')?.value || '').trim(), a1 = n1 || ARC.name || 'P1';
+    const cut = (t, n) => t.length <= n ? t : t.slice(0, Math.max(1, n - 1)).trimEnd() + '…';
+    const pairFit = () => { const p = `${a1} & ${n2}`; if (p.length <= 24) return p; const each = 10; return `${cut(a1, each)} & ${cut(n2, each)}`; };
+    const playerName = twoP ? (team.length >= 2 ? (`${team} (${a1} & ${n2})`.length <= 24 ? `${team} (${a1} & ${n2})` : cut(team, 24)) : pairFit()) : (n1 || null);
     const st = pl => ({ score: Math.round(pl.score), ...pl.stats, presentsLeft: pileLeft(), needle: +needle.toFixed(2), difficulty: diff, lasted: Math.round(ROUND - timeLeft) });
     const meta = twoP ? { players: 2, mode: 'coop', team: team || null, names: [n1 || ARC.name, n2], p1: st(players[0]), p2: st(players[1]) } : { players: 1, ...st(players[0]) };
     const r = await ARC.Rexy.submitScore(id, control, score, { playerName, meta, board });
