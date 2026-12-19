@@ -2566,7 +2566,7 @@ function showResults(reason) {
 }
 // ⛶ full screen: inside the arcade, the arcade's own full-screen view; on its own, the page
 const parentDoc = () => { try { return rp.inArcade ? window.parent.document : null; } catch (e) { return null; } };
-const isFull = () => !!(document.fullscreenElement || parentDoc()?.fullscreenElement);
+const isFull = () => !!(document.fullscreenElement || parentDoc()?.fullscreenElement || parentDoc()?.body.classList.contains('fillscreen'));   /* fillscreen: the arcade's iPhone stand-in */
 const fullLabel = () => isFull() ? '⤡ Exit full screen' : '⛶ Full screen';
 // the full-screen key (F unless you change it in 🎮 Controls); Esc still leaves full screen as usual
 let fsKey = store.get('fskey', 'KeyF'), fsWait = false;

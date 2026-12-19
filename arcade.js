@@ -750,6 +750,7 @@ function switchBoard(id) {
 }
 function closeGame() {
   playEnd();
+  document.body.classList.remove("fillscreen");
   activeGame = null;
   el.frame.src = "about:blank";
   el.viewGame.classList.add("hidden");
@@ -771,14 +772,30 @@ $("btnBack").onclick = () => {
 };
 $("brandHome").onclick = () => { location.hash = ""; };
 $("brandHome").addEventListener("keydown", (e) => { if (e.key === "Enter") location.hash = ""; });
+// iPhone Safari has no full screen for a page (only for videos; iPad does have it). There the game fills the
+// window instead: the frame covers the whole page, with a ✕ to come back out. Safari's own bars still show.
+const realFull = () => !!((document.fullscreenEnabled || document.webkitFullscreenEnabled)
+  && (el.screen.requestFullscreen || el.screen.webkitRequestFullscreen));
+const isFilled = () => document.body.classList.contains("fillscreen");
+const anyFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement) || isFilled();
+function setFilled(on) {
+  if (on === isFilled()) return;
+  document.body.classList.toggle("fillscreen", on);
+  if (on) scrollTo(0, 0);
+  tellFull();
+}
 const goFull = () => {
   const s = el.screen;
-  if (!document.fullscreenElement) (s.requestFullscreen || s.webkitRequestFullscreen)?.call(s);
+  if (anyFull()) return;
+  if (realFull()) (s.requestFullscreen || s.webkitRequestFullscreen).call(s);
+  else setFilled(true);
 };
-$("btnGameFull").onclick = () => {
-  if (!document.fullscreenElement) goFull();
+const leaveFull = () => {
+  if (isFilled()) setFilled(false);
   else (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
 };
+$("btnGameFull").onclick = () => { if (!anyFull()) goFull(); else leaveFull(); };
+$("btnFillExit").onclick = () => setFilled(false);
 // Escape is the browser's way out of full screen and the game's way to pause,
 // and ordinarily the first wins: the window is back before any page hears the
 // key. Keyboard lock is the way out of that, and it is meant for exactly this
@@ -803,7 +820,7 @@ function holdEscape(on) {
 // cannot see the difference for itself; it is told what happened, and can ask
 // to go back in off the click that takes its pause card down.
 const tellFull = () => {
-  const full = !!document.fullscreenElement;
+  const full = anyFull();
   holdEscape(full);               // and let it go the moment we are out
   postToGame({ type: "rexy:fullscreen", full });
 };
