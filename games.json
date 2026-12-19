@@ -264,7 +264,7 @@
       "note": "How much of Christmas you saved."
     },
     "shelf": false,
-    "status": "test"
+    "status": "live"
   },
   {
     "id": "santa-slay",
@@ -282,7 +282,7 @@
       "type": "points",
       "note": "How much of Christmas you saved."
     },
-    "status": "test"
+    "status": "live"
   },
   {
     "id": "santa-slay-hard",
@@ -301,7 +301,7 @@
       "note": "How much of Christmas you saved."
     },
     "shelf": false,
-    "status": "test"
+    "status": "live"
   },
   {
     "id": "santa-slay-coop-easy",
@@ -334,7 +334,7 @@
       ],
       "note": "Co-op teams mix controllers, so this board has just two choices."
     },
-    "status": "test"
+    "status": "live"
   },
   {
     "id": "santa-slay-coop",
@@ -366,7 +366,7 @@
       ],
       "note": "Co-op teams mix controllers, so this board has just two choices."
     },
-    "status": "test"
+    "status": "live"
   },
   {
     "id": "santa-slay-coop-hard",
@@ -399,6 +399,6 @@
       ],
       "note": "Co-op teams mix controllers, so this board has just two choices."
     },
-    "status": "test"
+    "status": "live"
   }
 ]
