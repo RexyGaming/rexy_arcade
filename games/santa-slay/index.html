@@ -178,15 +178,20 @@ body.two .pane[data-i="1"].touchctl .mini{--mmtop:calc(70px + var(--st,0px))}   
 body.two .pane.touchctl .me{top:calc(var(--mmtop,14px) + var(--mm) + 10px)}
 body.two .pane[data-i="0"].touchctl .me{--mmtop:calc(14px + var(--st,0px))}
 body.two .pane[data-i="1"].touchctl .me{--mmtop:calc(70px + var(--st,0px))}
-/* 2 players dragging the screen to aim (no thumb stick): Fire, Aim and Bauble go in each player's outer bottom corner,
-   so both pairs of hands aren't crowded at the split. With the thumb stick they stay as the template has them. */
-body.rxp-two .rxp-pane.dragmode[data-i="0"] .rxp-b0{right:auto;left:calc(22px + var(--sl,0px))}
-body.rxp-two .rxp-pane.dragmode[data-i="0"] .rxp-b1{right:auto;left:calc(124px + var(--sl,0px))}
-body.rxp-two .rxp-pane.dragmode[data-i="0"] .rxp-b2{right:auto;left:calc(38px + var(--sl,0px))}
-body.rxp-two .rxp-pane.dragmode[data-i="1"] .rxp-b0{left:auto;right:calc(22px + var(--sr,0px))}
-body.rxp-two .rxp-pane.dragmode[data-i="1"] .rxp-b1{left:auto;right:calc(124px + var(--sr,0px))}
-body.rxp-two .rxp-pane.dragmode[data-i="1"] .rxp-b2{left:auto;right:calc(38px + var(--sr,0px))}
-@media (max-height:450px){body.rxp-two .rxp-pane.dragmode[data-i="0"] .rxp-b1{left:calc(106px + var(--sl,0px))}body.rxp-two .rxp-pane.dragmode[data-i="1"] .rxp-b1{right:calc(106px + var(--sr,0px))}}
+/* LH / RH (chosen per player in 🎮 Controls; Rob, 19 Dec). hand-L: aim with the left thumb, so the stick (or the space to
+   drag) is on the left of your half and Fire, Aim and Bauble are on the right. hand-R is the mirror. Not chosen = the usual
+   layout: 1 player and P1 on the thumb stick are LH, P2 on the thumb stick is RH, and dragging in 2P puts the buttons outside. */
+.rxp-pane{--el:var(--sl);--er:var(--sr)}
+body.rxp-two .rxp-pane[data-i="0"]{--er:0px}body.rxp-two .rxp-pane[data-i="1"]{--el:0px}   /* only a screen edge needs the notch inset */
+body.rxp-playing .rxp-pane.touchctl.hand-L .rxp-stick{left:calc(22px + var(--el));right:auto}
+body.rxp-playing .rxp-pane.touchctl.hand-L .rxp-b0{right:calc(22px + var(--er));left:auto}
+body.rxp-playing .rxp-pane.touchctl.hand-L .rxp-b1{right:calc(124px + var(--er));left:auto}
+body.rxp-playing .rxp-pane.touchctl.hand-L .rxp-b2{right:calc(38px + var(--er));left:auto}
+body.rxp-playing .rxp-pane.touchctl.hand-R .rxp-stick{right:calc(22px + var(--er));left:auto}
+body.rxp-playing .rxp-pane.touchctl.hand-R .rxp-b0{left:calc(22px + var(--el));right:auto}
+body.rxp-playing .rxp-pane.touchctl.hand-R .rxp-b1{left:calc(124px + var(--el));right:auto}
+body.rxp-playing .rxp-pane.touchctl.hand-R .rxp-b2{left:calc(38px + var(--el));right:auto}
+@media (max-height:450px){body.rxp-playing .rxp-pane.touchctl.hand-L .rxp-b1{right:calc(106px + var(--er))}body.rxp-playing .rxp-pane.touchctl.hand-R .rxp-b1{left:calc(106px + var(--el))}}
 @media (max-height:450px){body.two .pane.touchctl .mini{--mm:clamp(66px,17vmin,96px)}body.two .pane.touchctl .me{--mm:clamp(66px,17vmin,96px)}}
 </style>
 <script>
@@ -2543,10 +2548,22 @@ const rp = createPlayers({
       <br><small>Auto lowers the detail by itself if the game runs slowly.</small></div>
     ${['music', 'sfx'].map(k => `<div class="keys gfxrow"><b>${k === 'music' ? '🎵 Music' : '🔊 Sound effects'}:</b> <button class="seg sm" data-a="vol" data-k="${k}" data-v="-1" aria-label="Quieter">−</button> <b class="volnum">${VOL[k] > 0 ? Math.round(VOL[k] * 100) + '%' : 'Off'}</b> <button class="seg sm" data-a="vol" data-k="${k}" data-v="1" aria-label="Louder">+</button></div>`).join('')}
     <div class="keys gfxrow"><small>Music by ${MUSIC_CREDIT}, used with permission.</small></div>
+    ${rp.canTouch ? `<div class="keys gfxrow"><b>✋ Touch hand:</b> ${[0, 1].map(i => `P${i + 1} ${['L', 'R'].map(h => `<button class="seg sm ${HAND[i] === h ? 'on' : ''}" data-a="hand" data-i="${i}" data-v="${h}">${h}H</button>`).join('')}`).join(' &nbsp; ')}
+      <br><small><b>LH</b>: aim with your left thumb, Fire on the right. <b>RH</b>: the other way round. Tap the lit one again for the usual layout.</small></div>` : ''}
     <div class="keys gfxrow"><b>Full screen:</b> <button class="seg sm on" data-a="fskey">${fsWait ? 'Press a key…' : keyName(fsKey)}</button> <small>click, then press the key you want</small></div>`,
-  onControls: (a, b) => { if (a === 'vol') { const k = b.dataset.k, v = Math.round(Math.min(1, Math.max(0, VOL[k] + 0.1 * +b.dataset.v)) * 10) / 10; if (k === 'music') setMusicVol(v); else { setSfxVol(v); audio(); sfx.pop && sfx.pop(); } }
+  onControls: (a, b) => { if (a === 'hand') { const i = +b.dataset.i; HAND[i] = HAND[i] === b.dataset.v ? null : b.dataset.v; try { localStorage.setItem(KEY + '.hand', JSON.stringify(HAND)); } catch (e) {} applyHands(); return; }
+    if (a === 'vol') { const k = b.dataset.k, v = Math.round(Math.min(1, Math.max(0, VOL[k] + 0.1 * +b.dataset.v)) * 10) / 10; if (k === 'music') setMusicVol(v); else { setSfxVol(v); audio(); sfx.pop && sfx.pop(); } }
     else if (a === 'gfx') setGfx(b.dataset.v); else if (a === 'fskey') { fsWait = true; fsLabel(); } },
 });
+// LH / RH for the touch controls, per player (null = not chosen: the usual layout)
+let HAND = (() => { try { const h = JSON.parse(localStorage.getItem(KEY + '.hand')); return Array.isArray(h) ? h : [null, null]; } catch (e) { return [null, null]; } })();
+function handOf(i) {
+  if (HAND[i]) return HAND[i];
+  if (!twoP) return 'L';
+  const drag = rp.cfg.p[i].touch === 'drag';
+  return i === 0 ? (drag ? 'R' : 'L') : (drag ? 'L' : 'R');
+}
+function applyHands() { for (const i of [0, 1]) { const p = rp.pane(i); if (!p) continue; const h = handOf(i); p.classList.toggle('hand-L', h === 'L'); p.classList.toggle('hand-R', h === 'R'); } }
 // Touchscreens aim by dragging the screen by default (Rob, 19 Dec), not with the thumb stick. Switched over once for anyone
 // who already had saved controls; you can still pick 🕹️ Thumb stick in 🎮 Controls and it stays picked.
 try {
@@ -2797,6 +2814,7 @@ function frame(t) {
   const rawDt = Math.max(0, (t - last) / 1000), dt = Math.min(rawDt, 0.05); last = t;
   if (state === 'play') watchPerf(rawDt); else perf.skip = 30;
   applyInput(rp.poll(dt));   // the template reads every device (call it every frame, menus too)
+  applyHands();
   tick(dt);
   updateDial(dt);
   for (const pl of players) {
