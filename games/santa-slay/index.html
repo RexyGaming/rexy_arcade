@@ -148,6 +148,7 @@ body.quest:not(.two) #dial,body.quest:not(.two) #roofWarn,.pane.inq .cross,.pane
   background:radial-gradient(circle at 35% 30%,#fff3c4,#e0243f 55%,#7e0a1c);box-shadow:0 0 .35em #ffc93c;box-sizing:border-box}
 .bb::before{content:'';position:absolute;left:50%;top:-.3em;width:.38em;height:.22em;margin-left:-.19em;background:#ffc93c;border-radius:.06em}
 .rxp-tb .bb{font-size:26px;margin:0}
+.rxp-card li .bb.lead{position:absolute;left:.1em;top:.3em;margin:0;font-size:1.1em}   /* the title card's list: the bauble sits where the emoji bullets do */
 @media (max-height:450px){.rxp-tb .bb{font-size:22px}}
 /* ---- HUD layout (Rob, 19 Dec): a smaller dial; 1P on a touchscreen has the dial and map down the left;
    2P has one dial in the middle of the split and each player's map in their outer top corner ---- */
@@ -2518,7 +2519,7 @@ const rp = createPlayers({
     ['😈', 'The <b>naughties</b> want them: <b>para-naughties</b>, <b>jetpack-naughties</b>, and <b>ground-naughties</b> climbing up the roof. Aim at one to see what it is.'],
     ['🟢', 'Splat them with your <b>slime cannon</b>. It never runs out.'],
     ['🎁', 'A naughty with a present runs off fast. Slime it for <b>bonus points</b> (the present’s still gone).'],
-    ['🎆', 'Some naughties carry <b>power-ups</b>: rapid slime, triple slime, or the <b>bauble launcher</b>: 6 firework baubles that blast every naughty nearby. Not too close to the sleigh!'],
+    ['', BB.replace('bb', 'bb lead') + 'Some naughties carry <b>power-ups</b>: rapid slime, triple slime, or the <b>bauble launcher</b>: 6 firework baubles that blast every naughty nearby. Not too close to the sleigh!'],
     ['🎚️', 'Every naughty you slime swings the needle to <b>NICE</b>. Every stolen present swings it to <b>NAUGHTY</b>. Get to NICE to <b>save Christmas</b> (big bonus). Hit NAUGHTY and it’s ruined. <b>3 minutes</b> till dawn.'],
     ['🟣', 'After a minute the naughties <b>shoot back</b> with purple slime. Each splat gunks up your view. Get <b>completely slimed</b> and it’s game over! Slime their globs out of the air.'],
     ['🎁', '<b>Bonus:</b> look at the <b>sack of presents</b> for the <b>Present Delivery Quest</b>: lob presents down the town’s chimneys. Mind the wind! In 2-player, you get <b>a sack each</b>, so the quest comes round twice: whoever looks at theirs launches, the other defends you both. Watch out: in 2-player, naughties can <b>snatch presents in mid-air</b>. Clear the sky along the present’s path before you launch!'],
@@ -2606,7 +2607,7 @@ function showResults(reason) {
   const top = twoP ? teamScore() : players[0].score;
   if (top > best) try { localStorage.setItem(bestKey, String(top)); } catch (e) {}
   const S = pl => pl.stats;
-  const line = pl => `<div class="stat">${twoP ? `<b>${pl.name}</b> · ` : ''}🪂 ${S(pl).para} · 🎒 ${S(pl).jet} · 🧗 ${S(pl).ground} · 🎁 ${S(pl).thieves} thieves · 🎆 ${S(pl).flak}${S(pl).blocked ? ` · 🛡️ ${S(pl).blocked}` : ''}${S(pl).delivered || SACKS[pl.idx].used ? ` · 📬 ${S(pl).delivered} delivered` : ''}${pl.bonus ? ` · bonus ${fmtN(pl.bonus)}` : ''}</div>
+  const line = pl => `<div class="stat">${twoP ? `<b>${pl.name}</b> · ` : ''}🪂 ${S(pl).para} · 🎒 ${S(pl).jet} · 🧗 ${S(pl).ground} · 🎁 ${S(pl).thieves} thieves · ${BB}${S(pl).flak}${S(pl).blocked ? ` · 🛡️ ${S(pl).blocked}` : ''}${S(pl).delivered || SACKS[pl.idx].used ? ` · 📬 ${S(pl).delivered} delivered` : ''}${pl.bonus ? ` · bonus ${fmtN(pl.bonus)}` : ''}</div>
     <div class="stat">${twoP ? pl.name + ' scored' : 'Score'}: <b class="bill">0</b></div>`;
   const slimed = pl => S(pl).para + S(pl).jet + S(pl).ground;
   const most = twoP ? (slimed(a) === slimed(b) ? 'Dead level: perfect teamwork!' : `🏅 ${slimed(a) > slimed(b) ? 'Player 1' : 'Player 2'} slimed the most naughties!`) : '';
