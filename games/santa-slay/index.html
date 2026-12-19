@@ -60,7 +60,7 @@ body.two #dial .team{display:block}
 #introSkip .bar{width:160px;height:5px;margin:6px auto 0;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden}
 #introSkip .bar i{display:block;height:100%;width:0;background:#7dff9a}
 body.intro #introSkip{display:block}
-body.intro .pane, body.intro #dial{opacity:0}
+body.intro .pane > :not(.rxp-b0), body.intro #dial{opacity:0}   /* the big Fire button stays, so a touchscreen can hold it to skip */
 body.introOne #rxp-hud::after{display:none}   /* co-op intro: no split line till the picture splits */
 @keyframes ban{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}10%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}18%{transform:translate(-50%,-50%) scale(1)}82%{opacity:1}100%{opacity:0;transform:translate(-50%,-70%) scale(1)}}
 /* each player's pane (made by the template): crosshair, scope, score and hearts */
@@ -158,7 +158,7 @@ body:not(.two) .pane.touchctl .me{top:calc(70px + var(--st,0px));left:auto;right
   body:not(.two) .pane.touchctl .me{top:calc(66px + var(--st,0px))}}
 /* 2 players: one dial in the middle of the split; maps in the outer top corners (P1 top left, P2 top right) */
 body.two #dial{top:50%;transform:translate(-50%,-50%);transform-origin:50% 50%}
-body.two:has(.pane.touchctl) #dial{top:38%}   /* a bit higher on touchscreens, clear of the inner bauble buttons */
+body.two:has(.pane.touchctl) #dial{top:calc(6px + var(--st,0px));transform:translateX(-50%) scale(.68);transform-origin:50% 0}   /* touchscreens: smaller, top middle, clear of the inner bauble buttons */
 body.quest.two #dial{top:10px;transform:translateX(-50%);transform-origin:50% 0}   /* during the present quest it sits over the defender's half, so keep it at the top */
 @media (max-height:450px){body.two #dial{transform:translate(-50%,-50%) scale(.85)}body.quest.two #dial{transform:translateX(-50%) scale(.85)}}
 body.two .pane .mini{--mmtop:calc(14px + var(--st,0px));top:var(--mmtop);bottom:auto}
