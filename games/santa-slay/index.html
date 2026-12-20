@@ -264,7 +264,7 @@ const FLAK = { n: 6, r: 0.24, speed: 60, g: 4.9, life: 2.2, fuse: 4, R: 9, self:
 const POWER = { rapid: 10, triple: 10 }, POWER_CHANCE = 0.16;   // power-ups last 10 s; about 1 naughty in 6 carries one
 const NEEDLE = { slay: 0.03, steal: 0.09 };   // needle runs -1 (NAUGHTY) to +1 (NICE): about 34 slimed to save Christmas, 12 stolen to ruin it; 3 slimed undo 1 stolen
 const PTS = { para: 100, jet: 150, ground: 150, thief: 300, flakMulti: 100, saved: 5000, perSec: 25, perPresent: 100, blocked: 25,
-  deliver: 1000, deliverPerM: 15, wrongChimney: 250, rim: 100 };
+  deliver: 2000, deliverPerM: 30, wrongChimney: 500, rim: 200 };   // quest points doubled (Rob, 20 Dec): the quest takes you away from the fight
 const store = { get(k, d) { try { const v = localStorage.getItem(KEY + '.' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(KEY + '.' + k, v); } catch (e) {} } };
 // difficulty (chosen on the title card): how many naughties, how fast, how often they shoot back, and what points are worth
 const DIFF = {
@@ -1362,7 +1362,9 @@ function makeNaughty(kind, power = null) {
 }
 function removeN(N) { scene.remove(N.g); const k = naughties.indexOf(N); if (k >= 0) naughties.splice(k, 1); }
 const clamp01 = x => Math.max(0, Math.min(1, x)), lerp = (a, b, k) => a + (b - a) * k;
-const elapsed = () => ROUND - timeLeft;
+// how far the round has ramped up: runs with the clock, but at 40% speed while a 2-player quest is on, so it's not impossible afterwards
+let rampT = 0; const QUEST_RAMP = 0.4;
+const elapsed = () => rampT;
 const azDir = a => new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a));   // the way you face at yaw a
 // where the next flying naughty comes from: from in front of you at first, from all round by 2 minutes
 function spawnAz() {
@@ -1502,7 +1504,13 @@ function updateNaughties(dt0) {
         const left = N.snT - q.ft;
         _md.subVectors(N.snAt, p); const D0 = _md.length();
         if (left > 0.05) { _md.setLength(Math.min(24, D0 / Math.max(0.3, left))); N.v.lerp(_md, Math.min(1, dt * 4)); }
-        else { _md.subVectors(Q_PRESENT.position, p); if (_md.length() < 2.6) { snatched(N); break; } if (left < -0.4) { N.mode = 'in'; N.hop = 0; break; } N.v.lerp(_md.setLength(20), Math.min(1, dt * 6)); }
+        else if (q.ft < N.snGrab) {   // tailing it, a few metres behind
+          const k = Math.max(0, Math.min(q.fly.path.length - 1, Math.round((q.ft - 0.3) * 120)));
+          _md.subVectors(q.fly.path[k], p); N.v.lerp(_md.multiplyScalar(4).clampLength(0, 30), Math.min(1, dt * 5));
+        }
+        else {   // the grab: aim just ahead of the present and dive at it
+          const left = N.snGrab - q.ft; _md.subVectors(Q_PRESENT.position, p); if (_md.length() < 2.6) { snatched(N); break; } if (left < -1.2) { N.mode = 'in'; N.hop = 0; break; }
+          const k = Math.min(q.fly.path.length - 1, Math.round((q.ft + 0.2) * 120)); _md.subVectors(q.fly.path[k], p); N.v.lerp(_md.multiplyScalar(6).clampLength(0, 48), Math.min(1, dt * 8)); }
         p.addScaledVector(N.v, dt); N.boost = 1.4;
         const hv = Math.hypot(N.v.x, N.v.z); N.face = angTo(N.face, Math.atan2(N.v.x, N.v.z), Math.min(1, dt * 6)); N.g.rotation.set(0, N.face, 0); N.b.rotation.x = Math.min(0.6, hv * 0.04);
         break;
@@ -2181,12 +2189,13 @@ function updateLurkers(dt) {
   if (live < LURK.n && q.lurkT <= 0) { spawnLurker(); q.lurkLive++; q.lurkT = live + 1 < LURK.n ? 1.5 : 0; }
 }
 function sendSnatcher(F) {
-  if (F.tImp < 3) return;
-  const tS = Math.max(1.6, Math.min(F.tImp - 1.2, F.tApex * rnd(0.8, 1.25))), at = F.path[Math.min(F.path.length - 1, Math.round(tS * 120))].clone();
+  if (F.tImp < 3.6) return;   // too quick to catch
+  // it meets the present's path, then tails it for a couple of seconds (your chance to slime it) before it grabs
+  const tS = Math.max(1.2, Math.min(F.tImp - 3.2, F.tApex * rnd(0.55, 0.8))), at = F.path[Math.min(F.path.length - 1, Math.round(tS * 120))].clone();
   let N = null, best = Infinity;   // the nearest lurker goes for it; none left = the present's safe
   for (const L of naughties) if (L.lurker && !L.dead && L.mode === 'lurk') { const d = L.g.position.distanceTo(at); if (d < best) { best = d; N = L; } }
   if (!N) return;
-  Object.assign(N, { mode: 'snatch', snT: tS, snAt: at });
+  Object.assign(N, { mode: 'snatch', snT: tS, snAt: at, snGrab: Math.min(F.tImp - 0.9, tS + rnd(1.8, 2.6)) });
   banner(`⚠️ ${players[1 - quest.pi].name}: a naughty’s after the present!`);
 }
 function snatched(N) {   // got it: off it goes with the present
@@ -2286,10 +2295,11 @@ function updateQuest(dt) {
   const q = quest; q.t += dt;
   updateLurkers(dt);
   // the wind: drifts round and gusts, never still for long
-  const w = q.wind; w.t -= dt;
+  const w = q.wind;
+  if (q.phase !== 'fly') { w.t -= dt;   // once a present's in the air the wind holds still (Rob, 20 Dec)
   if (w.t <= 0) { w.t = rnd(5, 9); w.ta = w.a + rnd(-1.1, 1.1); w.ts = rnd(0.12, 0.8); }
   w.a += (w.ta - w.a) * Math.min(1, dt * 0.45); w.s += (w.ts - w.s) * Math.min(1, dt * 0.5);
-  w.shown = Math.max(0, Math.min(1.1, w.s * (1 + 0.12 * Math.sin(q.t * 2.3) + 0.08 * Math.sin(q.t * 5.3))));
+  w.shown = Math.max(0, Math.min(1.1, w.s * (1 + 0.12 * Math.sin(q.t * 2.3) + 0.08 * Math.sin(q.t * 5.3)))); }
   const th = qSolve(q.r, qYT()); q.th = th;
   if (q.phase === 'aim') {   // the ring on the ground where it'd land with no wind
     const f = azDir(q.az), x = q.P0.x + f.x * q.r, z = q.P0.z + f.z * q.r;
@@ -2611,7 +2621,7 @@ function clearField() {
 }
 function startRound(two) {
   setMode(two); resetPlayers(); clearField(); resetPile();
-  needle = 0; dialShown = 0; timeLeft = ROUND; lastBeep = 99; ended = false;
+  needle = 0; dialShown = 0; timeLeft = ROUND; rampT = 0; lastBeep = 99; ended = false;
   updateHUD(); sfx.jingle();
   intro = { t: 0, hold: 0 }; document.body.classList.add('intro');
 }
@@ -2819,7 +2829,7 @@ function tick(dt) {
     return;
   }
   if (state === 'play' && !ended) {
-    timeLeft -= dt;
+    timeLeft -= dt; rampT += dt * (quest ? QUEST_RAMP : 1);
     const s = Math.ceil(timeLeft); if (s <= 10 && s !== lastBeep && s > 0) { lastBeep = s; sfx.beep(); }
     if (timeLeft <= 0) { timeLeft = 0; endRound('dawn'); }
     for (const pl of active()) {
