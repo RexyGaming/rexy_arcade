@@ -800,7 +800,7 @@ const leaveFull = () => {
   else (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
 };
 $("btnGameFull").onclick = () => { if (!anyFull()) goFull(); else leaveFull(); };
-$("btnFillExit").onclick = () => setFilled(false);
+$("btnFillExit").onclick = () => leaveFull();   // works in both kinds of full screen now
 // Escape is the browser's way out of full screen and the game's way to pause,
 // and ordinarily the first wins: the window is back before any page hears the
 // key. Keyboard lock is the way out of that, and it is meant for exactly this
