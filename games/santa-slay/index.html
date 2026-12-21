@@ -109,6 +109,10 @@ body.two .pane[data-i="1"].touchctl .me{transform-origin:100% 0}
 /* results card */
 .stat{font-size:18px;margin:4px 0}
 .stat b{font-size:22px}
+/* Play again on the score screen: hold it (or hold Fire) while the ring fills, so a stray click doesn't throw the scores away */
+.holdbtn{position:relative;display:inline-flex;align-items:center;gap:10px}
+.holdbtn .ring{width:26px;height:26px;border-radius:50%;flex:none;background:conic-gradient(#fff calc(var(--p,0)*360deg),rgba(255,255,255,.28) 0);
+  -webkit-mask:radial-gradient(circle,transparent 7px,#000 8px);mask:radial-gradient(circle,transparent 7px,#000 8px)}
 .rating{font-size:24px;font-weight:700;color:#c8102e;margin:6px 0 2px}
 .winner{font-size:26px;font-weight:700;color:#1e7a3a;margin-top:6px}
 .arcpost{margin:12px auto 4px;max-width:520px;padding:10px 12px;border-radius:14px;background:#f3ead2}
@@ -246,7 +250,7 @@ body.rxp-playing .rxp-pane.touchctl.hand-R .rxp-b2{left:calc(38px + var(--el));r
 
 <script type="module">
 import * as THREE from 'three';
-import { createPlayers } from './rexy-players.js';   // the Rexy Arcade menu + controls template (shared by every arcade game)
+import { createPlayers, padAnalog } from './rexy-players.js';   // the Rexy Arcade menu + controls template (shared by every arcade game)
 
 // =====================================================================
 //  SANTA SLAYS — a Pea Shooter spin-off. Santa's sleigh has crash-landed on a snowy rooftop. The naughties (spiky
@@ -2138,7 +2142,7 @@ const qRmax = () => qRange(QUEST.thMin, qYT()) - 0.3, qRmin = () => Math.max(6, 
 function startQuest(pi = 0, now = false) {
   const pl = players[pi];
   for (const o of players) { o.dwell = 0; o.hud.dwell.classList.remove('on'); }
-  if (twoP && !now && !QSAVE[pi]) {   // first time in: 10 seconds to clear the skies
+  if (false && twoP && !now && !QSAVE[pi]) {   // (countdown dropped, Rob 21 Dec: straight in; dip out to deal with the lurkers)
     QCD = { pi, t: 10, shown: 0 }; pl.dwell = 0; sfx.power();
     banner(`🎁 ${pl.name}: Present Delivery Quest in 10… clear the skies!`, true); return;
   }
@@ -2702,6 +2706,34 @@ function rating(s) {
 }
 // Play again: straight into a fresh round, no page reload, so full screen (and the arcade's) stays on
 function again() { rp.start(twoP ? 2 : 1); }
+// ...but only after a hold (Rob, 21 Dec): press and hold the button, or hold Fire, while its ring fills
+const AGAIN_HOLD = 1.2;
+let againHold = null;   // { btn, t, ptr, armed }
+// Fire on any player's keys or pad (the template only reports controls during play, so read them here)
+const keysDown = new Set();
+addEventListener('keydown', e => keysDown.add(e.code)); addEventListener('keyup', e => keysDown.delete(e.code)); addEventListener('blur', () => keysDown.clear());
+function anyFireHeld() {
+  const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean);
+  return rp.cfg.p.some(c => keysDown.has(c.keys?.fire) || (c.pads?.fire != null && (c.pad >= 0 ? [pads.find(p => p.index === c.pad)].filter(Boolean) : pads).some(p => padAnalog(p, c.pads.fire) > 0.5)));
+}
+function holdToAgain() {
+  const btn = $('againBtn'); if (!btn) return;
+  const H = againHold = { btn, t: 0, ptr: false, fire: false, armed: false, last: performance.now() };
+  const on = e => { e.preventDefault(); H.ptr = true; }, off = () => { H.ptr = false; };
+  btn.addEventListener('pointerdown', on); ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => btn.addEventListener(k, off));
+  btn.onclick = e => { e.stopPropagation(); };   // a quick click (or a pad tap) does nothing: it has to be held
+  const tick = now => {
+    if (againHold !== H || !btn.isConnected) { if (againHold === H) againHold = null; return; }
+    const dt = Math.min(0.1, (now - H.last) / 1000); H.last = now;
+    const f = anyFireHeld(); if (!f) H.armed = true;   // Fire still down from the round doesn't count: let go first
+    const held = H.ptr || (H.armed && f);
+    H.t = held ? H.t + dt : Math.max(0, H.t - dt * 3);
+    btn.style.setProperty('--p', Math.min(1, H.t / AGAIN_HOLD).toFixed(3));
+    if (H.t >= AGAIN_HOLD) { againHold = null; again(); return; }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 function showResults(reason) {
   const title = { saved: 'Christmas is saved!', dawn: 'Dawn! You held off the naughties.', ruined: 'The naughties ruined Christmas!', slimed: 'Slimed out! The naughties gunked up your view.' }[reason];
   const [a, b] = players, bestKey = KEY + (twoP ? '.coopdefend' : '.defend') + (diff === 'normal' ? '' : '.' + diff);   // new names: the old versions' scores don't count here
@@ -2726,8 +2758,9 @@ function showResults(reason) {
     ${twoP ? `<div class="stat">Team total: <b class="bill">0</b></div><div class="winner">${most}</div><div class="stat">Your best as a pair: <b>${fmtN(Math.max(best, top))}</b></div>`
            : `<div class="stat">Your best: <b>${fmtN(Math.max(best, top))}</b></div>`}
     ${arcadePostBlock()}
-    <div class="rxp-modes"><button data-m="again">Play again</button><button class="ghost" data-m="home">⌂ Main menu</button>${isFull() ? '<button class="ghost" data-m="fs">⤡ Exit full screen</button>' : ''}</div>`,
+    <div class="rxp-modes"><button class="holdbtn" id="againBtn"><span class="ring"></span>Hold to play again</button><button class="ghost" data-m="home">⌂ Main menu</button>${isFull() ? '<button class="ghost" data-m="fs">⤡ Exit full screen</button>' : ''}</div>`,
     m => m.startsWith('post') ? postRun(+m.slice(4)) : m === 'fs' ? (toggleFull(), $('card').querySelector('[data-m="fs"]')?.remove()) : m === 'home' ? location.reload() : again());
+  holdToAgain();
   const t0 = performance.now(), bills = [...$('card').querySelectorAll('.bill')], tg = [...active().map(p => p.score), ...(twoP ? [top] : [])];
   const tally = () => { const k = Math.min(1, (performance.now() - t0) / 2000), e = 1 - Math.pow(1 - k, 3); bills.forEach((el, i) => el.textContent = fmtN(tg[i] * e)); if (k < 1) requestAnimationFrame(tally); };
   tally();
