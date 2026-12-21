@@ -14,7 +14,8 @@
 //  See README.md next to this file for how to use it. Copy this file into the game's folder; don't edit the copy.
 //  Fix it here in Rexy Arcade/lib/players/ and copy it again.
 // =====================================================================
-export const KIT_VERSION = '1.6.9';   // 1.6.9: the Controls menu's Gamepad dropdown opens again (a click on it redrew the card)
+export const KIT_VERSION = '1.7.0';   // 1.7.0: ↻ Restart on the pause card (opt.onRestart, or opt.restart: 'start'); menus answer each player's own fire / zoom buttons and Rexy Wheels' axes
+                                      // 1.6.9: the Controls menu's Gamepad dropdown opens again (a click on it redrew the card)
                                       // 1.6.8: the title card's 🎮 line lists every way to play (Rob's words) instead of P1's current device; opt.controlsLine overrides it
                                       // 1.6.7: ← Exit to arcade on the title and pause cards when the game runs inside the arcade (opt.exitButton, opt.onExit); opt.pauseExtra; unknown pause buttons go to opt.onMenu
                                       // 1.6.6: opt.modesFirst: the 1P / 2P / Controls buttons (and key summary) sit above the how-to list
@@ -296,9 +297,20 @@ export function createPlayers(o) {
     if (state !== 'play') return; setState('paused');
     keys.clear(); mouseBtns.clear(); mDrag = null;
     showCard(`<h2>Paused</h2>${opt.pauseInfo ? `<div class="sub">${opt.pauseInfo()}</div>` : ''}
-      <div class="rxp-modes modes"><button data-m="r">Resume</button><button class="ghost" data-m="c">🎮 Controls</button>${opt.quit !== false ? '<button class="ghost" data-m="q">Quit</button>' : ''}${exitOn('pause') ? EXIT_BTN : ''}${opt.pauseExtra ? opt.pauseExtra() : ''}</div>`,
-      m => m === 'c' ? controlsMenu('pause') : m === 'q' ? quit() : m === 'x' ? exitGame() : m === 'r' || !opt.onMenu ? resume() : opt.onMenu(m));
+      <div class="rxp-modes modes"><button data-m="r">Resume</button>${canRestart() ? '<button class="ghost" data-m="re">↻ Restart</button>' : ''}<button class="ghost" data-m="c">🎮 Controls</button>${opt.quit !== false ? '<button class="ghost" data-m="q">Quit</button>' : ''}${exitOn('pause') ? EXIT_BTN : ''}${opt.pauseExtra ? opt.pauseExtra() : ''}</div>`,
+      m => m === 'c' ? controlsMenu('pause') : m === 're' ? restart() : m === 'q' ? quit() : m === 'x' ? exitGame() : m === 'r' || !opt.onMenu ? resume() : opt.onMenu(m));
     opt.onPause && opt.onPause();
+  }
+  // ↻ Restart (pause card): the same mode again from the start, no title card. The game says how with opt.onRestart(n)
+  // (n = 1 or 2 players); opt.restart: 'start' uses the ordinary start path instead (only for games whose onStart resets
+  // everything); opt.restart: false hides it. With neither, there's no button: a game that can't reset in place shouldn't offer it.
+  const canRestart = () => opt.restart !== false && (!!opt.onRestart || opt.restart === 'start');
+  function restart() {
+    const n = count();
+    if (!opt.onRestart) return start(n);
+    clearInput(); refreshDevices(); hideCard(); setState('play');
+    opt.onRestart(n);
+    lockPointer();
   }
   // ← Exit to arcade: opt.exitButton true (default) = title + pause cards, 'pause' = pause card only, false = never
   const EXIT_BTN = '<button class="ghost" data-m="x">← Exit to arcade</button>';
@@ -681,9 +693,30 @@ export function createPlayers(o) {
   // =====================================================================
   //  GAMEPAD MENU NAVIGATION (Steam Deck Verified needs it)
   //   D-pad or left stick  move between buttons (a yellow ring shows where you are)
-  //   A  press · B  back (Done in Controls, Resume when paused) · LB / RB  scroll a long card
+  //   A (or the player's fire)  press · B (or their zoom)  back: Done in Controls, Resume when paused · LB / RB  scroll a long card
   // =====================================================================
-  startPadNav({ overlay, card, listening: () => !!card.querySelector('.bind.listen') });
+  //   …and each player's own buttons: their 1st action (fire) presses, their 2nd (zoom / aim) goes back, and a Rexy Wheel
+  //   in joystick mode (or any pad with bound axes) moves with its bound axes and direction buttons.
+  function padMenu(pad) {
+    const r = { up: 0, down: 0, left: 0, right: 0, a: 0, b: 0, mine: false, noA: false, noB: false };
+    const [fire, zoom] = actions;
+    for (let i = 0; i < maxP; i++) {
+      const c = CFG.p[i]; if (c.device !== 'gamepad' || (c.pad !== -1 && c.pad !== pad.index)) continue;
+      r.mine = true;
+      if (fire && padVal(pad, c.pads[fire.id])) r.a = 1;
+      if (zoom && padVal(pad, c.pads[zoom.id])) r.b = 1;
+      // A or B bound to the other job: don't let the pad's default A / B fight it
+      if (zoom && resolvePad(pad, c.pads[zoom.id]) === 0) r.noA = true;
+      if (fire && resolvePad(pad, c.pads[fire.id]) === 1) r.noB = true;
+      if (c.stick === 'axes' && c.axes && c.axes.x != null && c.axes.y != null) {   // a brisk turn of a wheel steps once; keep turning to repeat
+        const x = pad.axes[c.axes.x] || 0, y = pad.axes[c.axes.y] || 0, t = 0.4;
+        if (x < -t) r.left = 1; if (x > t) r.right = 1; if (y < -t) r.up = 1; if (y > t) r.down = 1;
+      }
+      const d = c.pdirs; if (d) { if (padVal(pad, d.u)) r.up = 1; if (padVal(pad, d.d)) r.down = 1; if (padVal(pad, d.l)) r.left = 1; if (padVal(pad, d.r)) r.right = 1; }
+    }
+    return r;
+  }
+  startPadNav({ overlay, card, listening: () => !!card.querySelector('.bind.listen'), padMenu });
 
   // ---------------- split screen ----------------
   // where to draw each player's view, in CSS pixels from the top-left (WebGL scissor wants y from the bottom: use h - y - vh)
@@ -696,7 +729,7 @@ export function createPlayers(o) {
 
   refreshDevices();
   return {
-    menu, start, pause, resume, end, quit, exit: exitGame, inArcade: inArcade(), showCard, hideCard, controlsMenu, poll, viewport, ctlSummary,
+    menu, start, pause, resume, restart, end, quit, exit: exitGame, inArcade: inArcade(), showCard, hideCard, controlsMenu, poll, viewport, ctlSummary,
     pane: i => panes[i],
     get state() { return state; }, set state(s) { setState(s); },
     get twoP() { return twoP; }, get count() { return count(); }, mode: move ? 'move' : 'aim',
@@ -709,7 +742,7 @@ export function createPlayers(o) {
 // =====================================================================
 //  pad menu navigation (from Pea Shooter's padnav.js)
 // =====================================================================
-function startPadNav({ overlay, card, listening }) {
+function startPadNav({ overlay, card, listening, padMenu }) {
   let cur = null, curKey = '', curPos = null, usingPad = false, cardName = '';
   const held = {}, nextRepeat = {};
   const menuOpen = () => !overlay.classList.contains('hide') && getComputedStyle(overlay).display !== 'none';
@@ -755,16 +788,17 @@ function startPadNav({ overlay, card, listening }) {
     if (el.tagName === 'SELECT') { el.selectedIndex = (el.selectedIndex + 1) % el.options.length; el.dispatchEvent(new Event('change', { bubbles: true })); return; }
     el.click();
   }
-  function back() { const b = card.querySelector('[data-a="done"], [data-m="r"]'); if (b) { focus(b); press(b); } }
+  function back() { const b = card.querySelector('[data-a="done"], [data-m="r"], [data-a="back"], [data-m="back"]'); if (b) { focus(b); press(b); } }
   function readPad(pad) {
     const btn = i => !!pad.buttons[i]?.pressed, ax = i => pad.axes[i] || 0;
     const std = pad.mapping === 'standard' || pad.axes.length < 8;
+    const m = padMenu ? padMenu(pad) : {};
     return {
-      up: (std ? btn(12) : ax(7) < -0.5) || ax(1) < -0.6,
-      down: (std ? btn(13) : ax(7) > 0.5) || ax(1) > 0.6,
-      left: (std ? btn(14) : ax(6) < -0.5) || ax(0) < -0.6,
-      right: (std ? btn(15) : ax(6) > 0.5) || ax(0) > 0.6,
-      a: btn(0), b: btn(1), lb: btn(4), rb: btn(5),
+      up: (std ? btn(12) : ax(7) < -0.5) || ax(1) < -0.6 || !!m.up,
+      down: (std ? btn(13) : ax(7) > 0.5) || ax(1) > 0.6 || !!m.down,
+      left: (std ? btn(14) : ax(6) < -0.5) || ax(0) < -0.6 || !!m.left,
+      right: (std ? btn(15) : ax(6) > 0.5) || ax(0) > 0.6 || !!m.right,
+      a: (btn(0) && !m.noA) || !!m.a, b: (btn(1) && !m.noB) || !!m.b, lb: btn(4), rb: btn(5),
     };
   }
   function loop(t) {
