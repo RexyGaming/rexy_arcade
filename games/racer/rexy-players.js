@@ -14,7 +14,8 @@
 //  See README.md next to this file for how to use it. Copy this file into the game's folder; don't edit the copy.
 //  Fix it here in Rexy Arcade/lib/players/ and copy it again.
 // =====================================================================
-export const KIT_VERSION = '1.7.0';   // 1.7.0: ↻ Restart on the pause card (opt.onRestart, or opt.restart: 'start'); menus answer each player's own fire / zoom buttons and Rexy Wheels' axes
+export const KIT_VERSION = '1.7.1';   // 1.7.1: holding Esc (to leave the arcade's full screen) pauses once instead of flicking pause / resume
+                                      // 1.7.0: ↻ Restart on the pause card (opt.onRestart, or opt.restart: 'start'); menus answer each player's own fire / zoom buttons and Rexy Wheels' axes
                                       // 1.6.9: the Controls menu's Gamepad dropdown opens again (a click on it redrew the card)
                                       // 1.6.8: the title card's 🎮 line lists every way to play (Rob's words) instead of P1's current device; opt.controlsLine overrides it
                                       // 1.6.7: ← Exit to arcade on the title and pause cards when the game runs inside the arcade (opt.exitButton, opt.onExit); opt.pauseExtra; unknown pause buttons go to opt.onMenu
@@ -294,7 +295,7 @@ export function createPlayers(o) {
     dispatchEvent(new Event('resize'));
   }
   function pause() {
-    if (state !== 'play') return; setState('paused');
+    if (state !== 'play') return; setState('paused'); pausedAt = performance.now();
     keys.clear(); mouseBtns.clear(); mDrag = null;
     showCard(`<h2>Paused</h2>${opt.pauseInfo ? `<div class="sub">${opt.pauseInfo()}</div>` : ''}
       <div class="rxp-modes modes"><button data-m="r">Resume</button>${canRestart() ? '<button class="ghost" data-m="re">↻ Restart</button>' : ''}<button class="ghost" data-m="c">🎮 Controls</button>${opt.quit !== false ? '<button class="ghost" data-m="q">Quit</button>' : ''}${exitOn('pause') ? EXIT_BTN : ''}${opt.pauseExtra ? opt.pauseExtra() : ''}</div>`,
@@ -369,9 +370,15 @@ export function createPlayers(o) {
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && mousePlayer() !== undefined) { mouseBtns.clear(); pause(); } });
 
   // ---------------- input: keyboard ----------------
+  // Esc: one action per press. In the arcade's full screen the arcade locks Esc for the game, and leaving full screen means
+  // holding it down: its auto-repeat (and browsers that don't flag the first repeat) mustn't flick pause / resume, or every
+  // resume re-locks the mouse and you're stuck. So: ignore repeats, ignore Esc while it's still held, and don't resume
+  // within 400 ms of pausing.
+  let escHeld = false, pausedAt = -1e9;
   document.addEventListener('keydown', e => {
-    if (binding) { e.preventDefault(); if (e.code === 'Escape') { binding = null; controlsMenu(); } else if (binding.group === 'keys') setBind(e.code); return; }
-    if (e.code === 'Escape') { if (state === 'play') pause(); else if (state === 'paused') resume(); return; }
+    if (e.code === 'Escape') { const again = e.repeat || escHeld; escHeld = true; if (again) { e.preventDefault(); return; } }
+    if (binding) { e.preventDefault(); if (e.code === 'Escape') { binding = null; controlsMenu(); } else if (binding.group === 'keys' && !e.repeat) setBind(e.code); return; }
+    if (e.code === 'Escape') { if (state === 'play') pause(); else if (state === 'paused' && performance.now() - pausedAt > 400) resume(); return; }
     if (['Space', 'Comma', 'Slash', 'Quote', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     keys.add(e.code);
     if (state !== 'play' || e.repeat) return;
@@ -382,8 +389,8 @@ export function createPlayers(o) {
     }
     if (!hit && A0.id && e.code === 'Space' && ['keyboard', 'mouse'].includes(CFG.p[0].device)) pressQ[0].add(A0.id);   // Space also does P1's main button
   });
-  document.addEventListener('keyup', e => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); mouseBtns.clear(); mDrag = null; pause(); });   // Steam overlay, alt-tab etc. pause the game
+  document.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Escape') escHeld = false; });
+  addEventListener('blur', () => { keys.clear(); mouseBtns.clear(); mDrag = null; escHeld = false; pause(); });   // Steam overlay, alt-tab etc. pause the game
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   // ---------------- input: touch ----------------
