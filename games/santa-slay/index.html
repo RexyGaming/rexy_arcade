@@ -2672,7 +2672,7 @@ const rp = createPlayers({
   title: 'Santa Slays', logo: 'santa-slays-logo.webp', modesFirst: true,
   mouseWord: 'Mouse or Rexy Wheels',
   // Rob's words for the title card's 🎮 line (kit 1.6.8+), keeping "or gamepad": two people can share one pad here
-  controlsLine: 'Best played with <b>Rexy Wheels</b>, but you can also use a <b>mouse</b>, <b>gamepad</b>, <b>touchscreen</b> or <b>keyboard</b>. 2 players can use any mix of these, even <b>two people on the same touchscreen or gamepad</b>.',
+  controlsLine: 'Best slayed with <b>Rexy Wheels</b>, but you can also use a <b>mouse</b>, <b>gamepad</b>, <b>touchscreen</b> or <b>keyboard</b>. 2 Slayers can use any mix of these, even <b>two people on the same touchscreen or gamepad</b>.',
   actions: [
     { id: 'fire', label: 'Fire', verb: 'fire slime', keys: ['KeyX', 'Comma'], pad: 'RT', shared: ['LT', 'RT'], mouse: 0, touch: 'FIRE' },
     { id: 'zoom', label: 'Zoom', verb: 'look down the sight', keys: ['KeyZ', 'KeyM'], pad: 'LT', shared: ['LB', 'RB'], mouse: 2, touch: 'AIM', latch: true },
@@ -2688,12 +2688,12 @@ const rp = createPlayers({
     ['', BB.replace('bb', 'bb lead') + 'Some naughties carry <b>power-ups</b>: rapid slime, triple slime, or the <b>bauble launcher</b>: 6 firework baubles that blast every naughty nearby. Not too close to the sleigh!'],
     ['🎚️', 'Every naughty you slime swings the needle to <b>NICE</b>. Every stolen present swings it to <b>NAUGHTY</b>. Get to NICE to <b>save Christmas</b> (big bonus). Hit NAUGHTY and it’s ruined. <b>3 minutes</b> till dawn (<b>4</b> on Hard).'],
     ['🟣', 'After a minute the naughties <b>shoot back</b> with purple slime. Each splat gunks up your view. Get <b>completely slimed</b> and it’s game over! Slime their globs out of the air.'],
-    ['🎁', '<b>Bonus:</b> look at the <b>sack of presents</b> for the <b>Present Delivery Quest</b>: lob presents down the town’s chimneys. Mind the wind! In 2-player, you get <b>a sack each</b> with <b>4 presents</b>: look at yours to start it while the other defends you both. Two red <b>snatchers</b> turn up straight away and circle high over the sleigh. Pull the map’s crosshair <b>right in over yourself</b> to dip back out, even while a present’s in the air, and look at your sack again to carry on. Every present down a chimney <b>wipes both windscreens</b>. They <b>snatch presents in mid-air</b>, so dip out and slime them before you launch!'],
-    ['👥', '<b>2-player co-op</b>: two cannons on one sleigh. The minimap’s clock helps: “naughty at 3 o’clock!” You go on the 2-player board as a pair.'],
+    ['🎁', '<b>Bonus:</b> look at the <b>sack of presents</b> for the <b>Present Delivery Quest</b>: lob presents down the town’s chimneys. Mind the wind! With 2 Slayers, you get <b>a sack each</b> with <b>4 presents</b>: look at yours to start it while the other defends you both. Two red <b>snatchers</b> turn up straight away and circle high over the sleigh. Pull the map’s crosshair <b>right in over yourself</b> to dip back out, even while a present’s in the air, and look at your sack again to carry on. Every present down a chimney <b>wipes both windscreens</b>. They <b>snatch presents in mid-air</b>, so dip out and slime them before you launch!'],
+    ['👥', '<b>2 Slayer co-op</b>: two cannons on one sleigh. The minimap’s clock helps: “naughty at 3 o’clock!” You go on the 2 Slayer board as a pair.'],
   ],
   menuExtra: () => `<div class="ssopts"><span class="grp"><b>Difficulty</b>${Object.keys(DIFF).map(d => `<button class="seg sm ${diff === d ? 'on' : ''}" data-m="d:${d}">${DIFF[d].name}</button>`).join('')}</span>
     <span class="grp"><b>Labels &amp; tips</b><button class="seg sm ${tipsOn ? 'on' : ''}" data-m="tips">${tipsOn ? 'On' : 'Off'}</button></span></div>
-    ${/iPhone|iPod/.test(navigator.userAgent) ? '' : '<div class="keys tip">📱 Playing on an iPhone? Tap <b>Share</b> → <b>Add to Home Screen</b>, then play from the icon for full screen.</div>'}`,
+    ${/iPhone|iPod/.test(navigator.userAgent) ? '' : '<div class="keys tip">📱 Slaying on an iPhone? Tap <b>Share</b> → <b>Add to Home Screen</b>, then slay from the icon for full screen.</div>'}`,
   pauseInfo: () => `${D().name} · Needle ${needleWord()} · 🎁 ${pileLeft()} left · ${active().map(pl => (twoP ? pl.name + ' ' : '') + fmtN(pl.score)).join(' · ')}`,
   quit: false,
   onMenu: m => {
@@ -2817,7 +2817,7 @@ function showResults(reason) {
   const line = pl => `<div class="stat">${twoP ? `<b>${pl.name}</b> · ` : ''}🪂 ${S(pl).para} · 🎒 ${S(pl).jet} · 🧗 ${S(pl).ground} · 🎁 ${S(pl).thieves} thieves · ${BB}${S(pl).flak}${S(pl).blocked ? ` · 🛡️ ${S(pl).blocked}` : ''}${S(pl).delivered || SACKS[pl.idx].used ? ` · 📬 ${S(pl).delivered} delivered` : ''}${pl.bonus ? ` · bonus ${fmtN(pl.bonus)}` : ''}</div>
     <div class="stat">${twoP ? pl.name + ' scored' : 'Score'}: <b class="bill">0</b></div>`;
   const slimed = pl => S(pl).para + S(pl).jet + S(pl).ground;
-  const most = twoP ? (slimed(a) === slimed(b) ? 'Dead level: perfect teamwork!' : `🏅 ${slimed(a) > slimed(b) ? 'Player 1' : 'Player 2'} slimed the most naughties!`) : '';
+  const most = twoP ? (slimed(a) === slimed(b) ? 'Dead level: perfect teamwork!' : `🏅 ${slimed(a) > slimed(b) ? 'Slayer 1' : 'Slayer 2'} slimed the most naughties!`) : '';
   // how long you held out (the clock stops during the 1-player quest, so this is fighting time), and your longest on this level
   const lasted = Math.min(ROUND, Math.max(0, ROUND - timeLeft)), lastKey = KEY + '.lasted' + (twoP ? '.coop' : '') + '.' + diff;
   const longest = (() => { try { return +localStorage.getItem(lastKey) || 0; } catch (e) { return 0; } })();
@@ -2831,7 +2831,7 @@ function showResults(reason) {
     ${twoP ? `<div class="stat">Team total: <b class="bill">0</b></div><div class="winner">${most}</div><div class="stat">Your best as a pair: <b>${fmtN(Math.max(best, top))}</b></div>`
            : `<div class="stat">Your best: <b>${fmtN(Math.max(best, top))}</b></div>`}
     ${arcadePostBlock()}
-    <div class="rxp-modes"><button class="holdbtn" id="againBtn"><span class="ring"></span>Hold to play again</button><button class="ghost" data-m="home">⌂ Main menu</button>${isFull() ? '<button class="ghost" data-m="fs">⤡ Exit full screen</button>' : ''}</div>`,
+    <div class="rxp-modes"><button class="holdbtn" id="againBtn"><span class="ring"></span>Hold to slay again</button><button class="ghost" data-m="home">⌂ Main menu</button>${isFull() ? '<button class="ghost" data-m="fs">⤡ Exit full screen</button>' : ''}</div>`,
     m => m.startsWith('team') ? fillTeam(ARC.teams[+m.slice(4)]) : m.startsWith('post') ? postRun(+m.slice(4)) : m === 'fs' ? (toggleFull(), $('card').querySelector('[data-m="fs"]')?.remove()) : m === 'home' ? location.reload() : again());
   holdToAgain(); if (twoP && ARC.on && !ARC.note) showTeams(); tellNames();
   const t0 = performance.now(), bills = [...$('card').querySelectorAll('.bill')], tg = [...active().map(p => p.score), ...(twoP ? [top] : [])];
@@ -2910,7 +2910,7 @@ async function loadTeams() {
 }
 const teamChips = () => (ARC.teams || []).slice(0, 6).map((T, i) => `<button type="button" class="ghost chip" data-m="team${i}">${escH(T.label)}</button>`).join('');
 function showTeams() {
-  loadTeams().then(() => { const el = $('pteams'); if (el && ARC.teams.length) el.innerHTML = '<span class="who">Played before? Tap your team:</span> ' + teamChips(); wireArc(); }).catch(() => {});
+  loadTeams().then(() => { const el = $('pteams'); if (el && ARC.teams.length) el.innerHTML = '<span class="who">Slayed before? Tap your team:</span> ' + teamChips(); wireArc(); }).catch(() => {});
 }
 function fillTeam(T) {
   if (!T || !$('pteam')) return;
@@ -2940,27 +2940,27 @@ function arcadePostBlock() {
     const done = ARC.posted[0], score = teamScore();
     if (done) return `<div class="arcpost"><h3>🏆 ${DIFF[diff].name} co-op board</h3><div class="postrow"><b>${escH(done.name)}</b> · ${fmtN(score)}</div><div class="postnote">${done.html}</div></div>`;
     return `<div class="arcpost"><h3>🏆 Put your team on the ${DIFF[diff].name} co-op board</h3>
-      <div class="postrow"><span class="who">P1</span><input id="pnm0" maxlength="20" autocomplete="off" spellcheck="false" placeholder="${ARC.name ? escH(ARC.name) : 'Name'}" aria-label="Player 1's name">
-        <span class="who">P2</span><input id="pnm1" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Name" aria-label="Player 2's name"></div>
+      <div class="postrow"><span class="who">P1</span><input id="pnm0" maxlength="20" autocomplete="off" spellcheck="false" placeholder="${ARC.name ? escH(ARC.name) : 'Name'}" aria-label="Slayer 1's name">
+        <span class="who">P2</span><input id="pnm1" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Name" aria-label="Slayer 2's name"></div>
       <div class="postrow"><span class="who">Team</span><input id="pteam" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Team name (optional)" aria-label="Team name"></div>
-      <div class="postrow" id="pteams">${ARC.teams?.length ? '<span class="who">Played before? Tap your team:</span> ' + teamChips() : ''}</div>
+      <div class="postrow" id="pteams">${ARC.teams?.length ? '<span class="who">Slayed before? Tap your team:</span> ' + teamChips() : ''}</div>
       <div class="postrow"><select id="pctl0" aria-label="Which board">${coopOpts()}</select><button class="seg" data-m="post0">Post ${fmtN(score)}</button></div>
       <div class="postnote" id="pnote0"></div></div>`;
   }
   const pl = players[0], done = ARC.posted[0];
   const row = done ? `<div class="postrow"><b>${escH(done.name)}</b> · ${fmtN(pl.score)}</div><div class="postnote">${done.html}</div>`
     : `<div class="postrow"><input id="pnm0" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${ARC.name ? escH(ARC.name) : 'Name'}" aria-label="Name on the board">
-      <select id="pctl0" aria-label="What you played with">${opts(controlFor(0))}</select>
+      <select id="pctl0" aria-label="What you slayed with">${opts(controlFor(0))}</select>
       <button class="seg" data-m="post0">Post ${fmtN(pl.score)}</button></div><div class="postnote" id="pnote0"></div>`;
-  return `<div class="arcpost"><h3>🏆 Put it on the ${DIFF[diff].name} board</h3>${row}<div class="postnote">Someone else playing? Put their name in.</div></div>`;
+  return `<div class="arcpost"><h3>🏆 Put it on the ${DIFF[diff].name} board</h3>${row}<div class="postnote">Someone else slaying? Put their name in.</div></div>`;
 }
 async function postRun(i) {
   const btn = $('card').querySelector(`[data-m="post${i}"]`), note = $('pnote' + i);
   if (ARC.posted[i] || !btn || btn.disabled) return;
   const n1 = ($('pnm0')?.value || '').trim(), n2 = ($('pnm1')?.value || '').trim();
-  if (twoP && !n2) { note.textContent = 'Put Player 2’s name in first.'; note.className = 'postnote err'; return; }
+  if (twoP && !n2) { note.textContent = 'Put Slayer 2’s name in first.'; note.className = 'postnote err'; return; }
   if ([n1, n2].some(n => n && n.length < 2)) { note.textContent = 'Names need at least 2 letters.'; note.className = 'postnote err'; return; }
-  if (twoP && !n1 && !ARC.name) { note.textContent = 'Put Player 1’s name in first.'; note.className = 'postnote err'; return; }
+  if (twoP && !n1 && !ARC.name) { note.textContent = 'Put Slayer 1’s name in first.'; note.className = 'postnote err'; return; }
   btn.disabled = true; note.className = 'postnote'; note.textContent = 'Posting…';
   try {
     const control = $('pctl0')?.value || controlFor(0), id = boardId(twoP, diff), board = twoP ? (control === 'rexy_wheels' ? 'wheels' : 'all') : null;
@@ -3114,9 +3114,16 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 
-// the title card's 2 Players button reads "2-player co-op" in this game (the kit's file is shared, so relabel it here)
-new MutationObserver(() => { const b = document.querySelector('#card .rxp-modes button[data-m="2"]'); if (b && b.textContent !== '2-player co-op') b.textContent = '2-player co-op'; })
-  .observe(document.getElementById('card'), { childList: true, subtree: true });
+// Players are Slayers in this game (Rob, 22 Dec). The kit's file is shared, so its own wording is swapped here as each card
+// opens. The score box (.arcpost) is left alone: people's own names go in there.
+const slayer = t => t.replace(/\bplayer(s?)\b/gi, 'Slayer$1').replace(/\bthen play from\b/g, 'then slay from');
+function slayerWords() {
+  const card = document.getElementById('card'), b = card.querySelector('.rxp-modes button[data-m="2"]');
+  if (b && b.textContent !== '2 Slayer co-op') b.textContent = '2 Slayer co-op';
+  const w = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) { if (!/play/i.test(n.data) || n.parentElement.closest('.arcpost')) continue; const t = slayer(n.data); if (t !== n.data) n.data = t; }
+}
+new MutationObserver(slayerWords).observe(document.getElementById('card'), { childList: true, subtree: true });
 makeSleigh();
 makePlayer(0); setMode(false);
 if (gfxLvl) applyGfx(gfxLvl);

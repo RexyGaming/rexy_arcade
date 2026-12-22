@@ -376,7 +376,7 @@
   },
   {
     "id": "santa-slay-coop-easy",
-    "title": "Santa Slays · 2-player co-op · Easy",
+    "title": "Santa Slays · 2 Slayer co-op · Easy",
     "description": "Team up: two slime cannons on Santa’s sleigh, one team score. Fewer, slower naughties.",
     "thumb": "art/santa-slay.webp",
     "url": "games/santa-slay/index.html?coop&diff=easy",
@@ -409,7 +409,7 @@
   },
   {
     "id": "santa-slay-coop",
-    "title": "Santa Slays · 2-player co-op",
+    "title": "Santa Slays · 2 Slayer co-op",
     "description": "Team up: two slime cannons on Santa’s sleigh, one team score. Pick Easy, Normal or Hard in the game: each has its own board.",
     "thumb": "art/santa-slay.webp",
     "url": "games/santa-slay/index.html?coop",
@@ -441,7 +441,7 @@
   },
   {
     "id": "santa-slay-coop-hard",
-    "title": "Santa Slays · 2-player co-op · Hard",
+    "title": "Santa Slays · 2 Slayer co-op · Hard",
     "description": "Team up: two slime cannons on Santa’s sleigh, one team score. More naughties, faster, and they shoot back sooner.",
     "thumb": "art/santa-slay.webp",
     "url": "games/santa-slay/index.html?coop&diff=hard",
