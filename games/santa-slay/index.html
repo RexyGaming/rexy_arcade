@@ -121,6 +121,8 @@ body.two .pane[data-i="1"].touchctl .me{transform-origin:100% 0}
 .postrow input,.postrow select{font:inherit;font-size:16px;padding:6px 10px;border-radius:10px;border:2px solid #d6c597;background:#fff;color:#3b2a1a;min-width:0}
 .postrow input{width:150px}
 .postrow .who{font-weight:700}
+#pteams:empty{display:none}
+#card .postrow .chip{font-size:14px;padding:4px 12px;margin:0}
 .postnote{font-size:14px;margin:2px 0 4px;color:#5d4a30}
 .postnote.err{color:#b23b1e}
 @media (max-width:640px){#banner{font-size:26px}}
@@ -1143,10 +1145,18 @@ function drawMini(pl) {
   const blink = t * 6 % 1 < 0.5;
   for (const N of naughties) {
     if (N.dead || N.mode === 'demo') continue; const p = N.g.position;
-    if (N.carrying) md(p.x, p.z, blink ? '#ffd23c' : '#ffffff', 3.4);
+    if (N.lurker) {   // snatchers: red, with a ring round them, like the real thing (Rob, 22 Dec)
+      md(p.x, p.z, N.carrying && blink ? '#ffd23c' : '#ff2414', 4.2);
+      const [a, b] = toMap(p.x, p.z, true); g.strokeStyle = 'rgba(255,70,50,.85)'; g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(a, b, (6 + Math.sin(t * 6)) * dpr, 0, 7); g.stroke();
+    }
+    else if (N.carrying) md(p.x, p.z, blink ? '#ffd23c' : '#ffffff', 3.4);
     else if (N.power) md(p.x, p.z, '#ffd23c', 3.6);
     else if (N.kind === 'ground') md(p.x, p.z, blink ? '#ff3a5a' : '#ffffff', 3.2);
     else md(p.x, p.z, N.kind === 'jet' ? '#ff70c0' : '#c050ff', 3);
+  }
+  for (const q of [quest, ...QSAVE]) if (q && q.phase === 'fly' && q.fly) {   // a present in the air: a little red and gold parcel
+    const o = PRES[q.pi].position, [a, b] = toMap(o.x, o.z, true), z = 4 * dpr;
+    g.fillStyle = '#ffffff'; g.fillRect(a - z - dpr, b - z - dpr, 2 * z + 2 * dpr, 2 * z + 2 * dpr); g.fillStyle = '#c8102e'; g.fillRect(a - z, b - z, 2 * z, 2 * z); g.fillStyle = '#ffd040'; g.fillRect(a - dpr, b - z, 2 * dpr, 2 * z);
   }
   g.fillStyle = '#fff3c4'; g.beginPath(); g.moveTo(R, R - 7 * dpr); g.lineTo(R + 5 * dpr, R + 5 * dpr); g.lineTo(R, R + 2 * dpr); g.lineTo(R - 5 * dpr, R + 5 * dpr); g.fill();
   // the clock round the rim: 12 (N) is north, so in co-op "naughty at 3 o'clock!" means the same to both of you
@@ -1509,7 +1519,7 @@ function updateNaughties(dt0) {
         break;
       }
       case 'snatch': {   // racing to meet the present in mid-air
-        const q = quest; if (!q || !q.fly) { if (lurkOn()) N.mode = 'lurk'; else { N.mode = 'in'; N.hop = 0; } break; }
+        const q = N.snQ; if (!q || !q.fly || q.phase !== 'fly') { if (lurkOn()) N.mode = 'lurk'; else { N.mode = 'in'; N.hop = 0; } break; }
         const left = N.snT - q.ft;
         _md.subVectors(N.snAt, p); const D0 = _md.length();
         if (left > 0.05) { _md.setLength(Math.min(24, D0 / Math.max(0.3, left))); N.v.lerp(_md, Math.min(1, dt * 4)); }
@@ -1518,7 +1528,7 @@ function updateNaughties(dt0) {
           _md.subVectors(q.fly.path[k], p); N.v.lerp(_md.multiplyScalar(4).clampLength(0, 30), Math.min(1, dt * 5));
         }
         else {   // the grab: aim just ahead of the present and dive at it
-          const left = N.snGrab - q.ft; _md.subVectors(Q_PRESENT.position, p); if (_md.length() < 2.6) { snatched(N); break; } if (left < -1.2) { if (lurkOn()) N.mode = 'lurk'; else { N.mode = 'in'; N.hop = 0; } break; }
+          const left = N.snGrab - q.ft; _md.subVectors(PRES[q.pi].position, p); if (_md.length() < 2.6) { snatched(N); break; } if (left < -1.2) { if (lurkOn()) N.mode = 'lurk'; else { N.mode = 'in'; N.hop = 0; } break; }
           const k = Math.min(q.fly.path.length - 1, Math.round((q.ft + 0.2) * 120)); _md.subVectors(q.fly.path[k], p); N.v.lerp(_md.multiplyScalar(6).clampLength(0, 48), Math.min(1, dt * 8)); }
         p.addScaledVector(N.v, dt); N.boost = 1.4;
         const hv = Math.hypot(N.v.x, N.v.z); N.face = angTo(N.face, Math.atan2(N.v.x, N.v.z), Math.min(1, dt * 6)); N.g.rotation.set(0, N.face, 0); N.b.rotation.x = Math.min(0.6, hv * 0.04);
@@ -2154,12 +2164,14 @@ const BEACON = new THREE.Group();
 }
 const AIM_RING = mesh(new THREE.RingGeometry(0.7, 1.0, 28), new THREE.MeshBasicMaterial({ color: 0x7aff50, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 AIM_RING.rotation.x = -Math.PI / 2; AIM_RING.visible = false; scene.add(AIM_RING);
-const Q_PRESENT = makePresent(0); Q_PRESENT.scale.setScalar(0.5); Q_PRESENT.visible = false; scene.add(Q_PRESENT);
-{ const gl = glowSprite(0xffe070, 4, 0.7); gl.scale.multiplyScalar(2); Q_PRESENT.add(gl); }
+const PRES = [0, 1].map(() => {   // one each: you can leave yours in the air while the other launches theirs
+  const p = makePresent(0); p.scale.setScalar(0.5); p.visible = false; scene.add(p);
+  const gl = glowSprite(0xffe070, 4, 0.7); gl.scale.multiplyScalar(2); p.add(gl); return p;
+});
 
 // the elevation that drops a present (with no wind) r metres away at height yT: the high, near-vertical arc
-function qRange(th, yT) {
-  const c = Math.cos(th), s = Math.sin(th), V = QUEST.V, g = QUEST.g, h = quest.P0.y + QUEST.muzzle * s - yT;
+function qRange(th, yT, q = quest) {
+  const c = Math.cos(th), s = Math.sin(th), V = QUEST.V, g = QUEST.g, h = q.P0.y + QUEST.muzzle * s - yT;
   const vy = V * s, t = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * h))) / g;
   return QUEST.muzzle * c + V * c * t;
 }
@@ -2180,13 +2192,15 @@ function startQuest(pi = 0, now = false) {
   if (twoP && QSAVE[pi]) {   // back in where you left off
     quest = QSAVE[pi]; QSAVE[pi] = null; pl.dwell = 0; pl.ads = false;
     for (const s of shots) scene.remove(s.m); shots.length = 0;
-    quest.P0 = pl.eye.clone(); quest.phase = 'aim'; quest.fly = null; quest.camInit = false; quest.lurkLive = null; quest.exitT = 0;
+    const up = quest.phase === 'fly' || quest.phase === 'result';   // its last present's still in the air (or just down): carry on watching it
+    if (!up) { quest.P0 = pl.eye.clone(); quest.phase = 'aim'; quest.fly = null; }
+    quest.camInit = false; quest.exitT = 0;
     quest.r = Math.max(qRmin(), Math.min(qRmax(), quest.keepR || 28));
     document.body.classList.add('quest'); questLayout(true);
     pl.cam.fov = 62; pl.cam.updateProjectionMatrix(); pl.adsT = 0;
     BEACON.position.set(quest.target.x, quest.target.y, quest.target.z); BEACON.visible = BEACON.beam.visible = true;
-    Q_PRESENT.visible = false;
-    banner(`🎁 ${pl.name} is back on the quest! ${questN() - quest.n + 1} presents to go.`, true); sfx.power();
+    if (!up) PRES[pi].visible = false;
+    { const left = questN() - quest.n + (up ? 0 : 1); banner(`🎁 ${pl.name} is back on the quest! ${left} present${left === 1 ? '' : 's'} to go.`, true); } sfx.power();
     return;
   }
   if (!twoP) SACKS[pi].used = true;
@@ -2200,9 +2214,9 @@ function startQuest(pi = 0, now = false) {
   banner(twoP ? `🎁 ${pl.name} is on the Present Delivery Quest! ${players[1 - pi].name}: defend you both!` : '🎁 PRESENT DELIVERY QUEST!', true); sfx.power();
   nextPresent();
 }
-function nextPresent() {
-  const q = quest; q.n++; q.phase = 'aim'; q.fly = null;
-  const far = qRange(QUEST.thMin, 6) - 6;
+function nextPresent(q = quest) {   // (q may be on hold: its player's back on the roof)
+  q.n++; q.phase = 'aim'; q.fly = null;
+  const far = qRange(QUEST.thMin, 6, q) - 6;
   let best = null;
   for (let tries = 0; tries < 200 && !best; tries++) {
     const c = pick(CHIMNEYS), d = Math.hypot(c.x - q.P0.x, c.z - q.P0.z);
@@ -2212,9 +2226,10 @@ function nextPresent() {
   }
   q.target = best || CHIMNEYS[0]; q.used.add(q.target);
   q.tag = `${pick(KIDS)} ${pick(SURNAMES)}, age ${3 + ((Math.random() * 8) | 0)}`; q.wish = pick(WISHES);
+  PRES[q.pi].visible = false; PRES[q.pi].children[0].material = PRESENT_MATS[q.n % 6];
+  if (q !== quest) return;
   q.r = Math.max(qRmin(), Math.min(qRmax(), q.n <= 1 ? 28 : q.r));   // keep your crosshair where it was
   BEACON.position.set(q.target.x, q.target.y, q.target.z); BEACON.visible = BEACON.beam.visible = true;
-  Q_PRESENT.visible = false; Q_PRESENT.children[0].material = PRESENT_MATS[q.n % 6];
 }
 function qLaunch() {
   const q = quest, th = qSolve(q.r, qYT()), f = azDir(q.az);
@@ -2226,9 +2241,9 @@ function qLaunch() {
   q.phase = 'fly'; q.ft = 0; q.evI = 0;
   q.marks.push(null);   // filled in where it lands
   sfx.launch(0.2); players[q.pi].recoil = 1;
-  if (twoP) sendSnatcher(q.fly);
+  if (twoP) sendSnatcher(q);
   for (let i = 0; i < 6; i++) puff(start, 0xfff2d0, rnd(0.1, 0.16), rnd(0.3, 0.5), dir.clone().setLength(rnd(1, 3)).add(new THREE.Vector3(rnd(-.4, .4), 0, rnd(-.4, .4))), { glow: true, grow: 2.5, lift: 0.3 });
-  Q_PRESENT.visible = true;
+  PRES[q.pi].position.copy(start); PRES[q.pi].visible = true;
 }
 // fly the present (with the wind) and bounce it off chimneys and roofs, all in one go, so the camera knows where it's going
 // 2-player quest: a couple of jetpack-naughties hang about high in the sky ("lurkers"), in plain sight and shootable.
@@ -2258,22 +2273,23 @@ function updateLurkers(dt) {
   if (live < LURK.n && LS.t <= 0) { spawnLurker(); LS.live++; }
   N_OUTLINE.opacity = 0.65 + 0.35 * Math.sin(performance.now() / 160);
 }
-function sendSnatcher(F) {
+function sendSnatcher(q) {
+  const F = q.fly;
   if (F.tImp < 3.6) return;   // too quick to catch
   // it meets the present's path, then tails it for a couple of seconds (your chance to slime it) before it grabs
   const tS = Math.max(1.2, Math.min(F.tImp - 3.2, F.tApex * rnd(0.55, 0.8))), at = F.path[Math.min(F.path.length - 1, Math.round(tS * 120))].clone();
   let N = null, best = Infinity;   // the nearest lurker goes for it; none left = the present's safe
   for (const L of naughties) if (L.lurker && !L.dead && L.mode === 'lurk') { const d = L.g.position.distanceTo(at); if (d < best) { best = d; N = L; } }
   if (!N) return;
-  Object.assign(N, { mode: 'snatch', snT: tS, snAt: at, snGrab: Math.min(F.tImp - 0.9, tS + rnd(1.8, 2.6)) });
-  banner(`⚠️ ${players[1 - quest.pi].name}: a naughty’s after the present!`);
+  Object.assign(N, { mode: 'snatch', snQ: q, snT: tS, snAt: at, snGrab: Math.min(F.tImp - 0.9, tS + rnd(1.8, 2.6)) });
+  banner(`⚠️ A snatcher’s after ${players[q.pi].name}’s present!`);
 }
 function snatched(N) {   // got it: off it goes with the present
-  const q = quest; if (!q || !q.fly) return;
+  const q = N.snQ; if (!q || !q.fly) return;
   N.carrying = true; N.present.visible = true; N.mode = 'flee'; N.v.set(0, 6, 0); N.snatcher = true;
-  Q_PRESENT.visible = false; q.marks[q.marks.length - 1] = N.g.position.clone();
+  PRES[q.pi].visible = false; q.marks[q.marks.length - 1] = N.g.position.clone();
   floatText('🎁 Snatched in mid-air!', N.g.position, 'bad'); sfx.steal(); glitter(N.g.position, 30, 3, [[.8, .3, 1], [1, .85, .3]]);
-  q.phase = 'result'; q.rt = 2.2; q.fly = null; AIM_RING.visible = false;
+  q.phase = 'result'; q.rt = 2.2; q.fly = null; if (q === quest) AIM_RING.visible = false;
 }
 function qSimulate(start, v0, wind, target, assist) {
   const h = 1 / 120, path = [], evts = [], p = start.clone(), v = v0.clone(), np = new THREE.Vector3(), R = 0.25;
@@ -2328,8 +2344,8 @@ function qSimulate(start, v0, wind, target, assist) {
   if (near > 1e8) near = Math.hypot(impact.x - target.x, impact.z - target.z);
   return { path, evts, result, near, assisted: !!assist, tEnd: t, tImp: tImp ?? t, tApex, apex, start: start.clone(), land, impact, wind };
 }
-function qResult() {
-  const q = quest, f = q.fly, r = f.result, pl = players[q.pi], at = f.land.clone().add(new THREE.Vector3(0, 1.5, 0));
+function qResult(q) {
+  const f = q.fly, r = f.result, pl = players[q.pi], at = f.land.clone().add(new THREE.Vector3(0, 1.5, 0));
   q.marks[q.marks.length - 1] = f.impact.clone();
   if (r.kind === 'in') {
     q.got++; pl.stats.delivered++;
@@ -2350,15 +2366,15 @@ function qResult() {
   } else { floatText(`Missed by ${r.d.toFixed(1)} m`, at, 'bad'); sfx.thud(); }
   q.phase = 'result'; q.rt = 2.2;
 }
-function endQuest() {
-  const q = quest; SACKS[q.pi].used = true; QSAVE[q.pi] = null;
+function endQuest(q) {
+  SACKS[q.pi].used = true; QSAVE[q.pi] = null;
   banner(`📬 Delivered ${q.got} of ${questN()}! +${fmtN(q.pts)}`, true); sfx.win();
   q.phase = 'done'; q.rt = 2.6;
 }
-function dipOut() {   // 2 players: off the quest for now, presents kept for later
+function dipOut() {   // 2 players: off the quest for now, presents kept for later. One that's in the air flies on without you (Rob, 22 Dec)
   const q = quest, pi = q.pi; q.keepR = 28; QSAVE[pi] = q;
   leaveQuest(true);
-  banner(`📦 ${players[pi].name}: presents on hold. Look at your sack to carry on.`, true);
+  banner(q.phase === 'fly' ? `📦 ${players[pi].name}: your present’s still up there. Guard it!` : `📦 ${players[pi].name}: presents on hold. Look at your sack to carry on.`, true);
 }
 function updateCountdown(dt) {
   if (!QCD) return;
@@ -2369,12 +2385,34 @@ function updateCountdown(dt) {
 }
 function leaveQuest(quiet) {
   const pl = players[quest.pi];
-  for (const N of naughties) if (N.mode === 'snatch') { N.mode = 'lurk'; }   // back up to wait (lurkers stay while a quest's on hold)
+  const held = QSAVE[quest.pi] === quest, pr = PRES[quest.pi];   // on hold: whatever's in the air stays there, and so does whoever's after it
+  if (!held) for (const N of naughties) if (N.mode === 'snatch' && N.snQ === quest) { N.mode = 'lurk'; }   // back up to wait (lurkers stay while a quest's on hold)
   quest = null; document.body.classList.remove('quest'); questLayout(false);
-  BEACON.visible = AIM_RING.visible = Q_PRESENT.visible = false;
+  BEACON.visible = AIM_RING.visible = false; if (!held) pr.visible = false;
   pl.cam.fov = 70; pl.cam.updateProjectionMatrix();
   pl.yaw = pl.yaw; layout(); updateHUD();
   if (!quiet) setTimeout(() => { if (state === 'play' && !ended) banner('Back to the naughties!'); }, 200);
+}
+// a present's flight, whether or not its player's still watching
+function flyStep(q, dt) {
+  const f = q.fly, pr = PRES[q.pi]; q.ft += dt;
+  if (q === quest) BEACON.beam.visible = q.ft < f.tImp - 1.4;   // out of the way for the close-up
+  while (q.evI < f.evts.length && f.evts[q.evI].t <= q.ft) { const e = f.evts[q.evI++]; e.k === 'brick' ? sfx.bonk() : sfx.thud(); }
+  const i = Math.min(f.path.length - 1, Math.floor(q.ft * 120)), p = f.path[i];
+  pr.position.copy(p); pr.rotation.x += dt * 5; pr.rotation.y += dt * 3;
+  if (q.ft < f.tImp) { dot(p.x, p.y, p.z, [1, .85, .3], 2.2); if (Math.random() < 0.5) spark(p.x, p.y, p.z, rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), [1, .4, .4], 0.8); }
+  if (q.ft >= f.tEnd) { if (f.result.kind === 'in' || f.result.kind === 'wrong') pr.visible = false; qResult(q); }
+}
+// quests on hold: a present left in the air lands (or gets snatched) and scores as usual, and the next one's lined up
+function updateHeld(dt) {
+  for (const q of [...QSAVE]) {
+    if (!q) continue;
+    if (q.phase === 'fly') flyStep(q, dt);
+    else if (q.phase === 'result' && (q.rt -= dt) <= 0) {
+      if (q.n < questN()) nextPresent(q);
+      else { PRES[q.pi].visible = false; endQuest(q); }
+    }
+  }
 }
 function updateQuest(dt) {
   const q = quest; q.t += dt;
@@ -2384,7 +2422,7 @@ function updateQuest(dt) {
   if (w.t <= 0) { w.t = rnd(5, 9); w.ta = w.a + rnd(-1.1, 1.1); w.ts = rnd(0.12, 0.8); }
   w.a += (w.ta - w.a) * Math.min(1, dt * 0.45); w.s += (w.ts - w.s) * Math.min(1, dt * 0.5);
   w.shown = Math.max(0, Math.min(1.1, w.s * (1 + 0.12 * Math.sin(q.t * 2.3) + 0.08 * Math.sin(q.t * 5.3)))); }
-  if (twoP && q.phase === 'aim') {   // crosshair pulled in over yourself: hold it there a moment to dip out
+  if (twoP && q.phase !== 'done') {   // crosshair pulled in over yourself: hold it there a moment to dip out (also while a present's in the air)
     q.exitT = q.r < QEXIT_R ? (q.exitT || 0) + dt : 0;
     if (q.exitT > 0.5) { dipOut(); return; }
   }
@@ -2395,17 +2433,10 @@ function updateQuest(dt) {
     AIM_RING.position.set(x, Math.max(groundAt(x, z), qYT() - 1.5) + 0.15, z);
   } else AIM_RING.visible = false;
   BEACON.beam.material.opacity = 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(q.t * 7)); BEACON.ring.scale.setScalar(1 + 0.25 * Math.sin(q.t * 7));
-  if (q.phase === 'fly') {
-    const f = q.fly; q.ft += dt;
-    BEACON.beam.visible = q.ft < f.tImp - 1.4;   // out of the way for the close-up
-    while (q.evI < f.evts.length && f.evts[q.evI].t <= q.ft) { const e = f.evts[q.evI++]; e.k === 'brick' ? sfx.bonk() : sfx.thud(); }
-    const i = Math.min(f.path.length - 1, Math.floor(q.ft * 120)), p = f.path[i];
-    Q_PRESENT.position.copy(p); Q_PRESENT.rotation.x += dt * 5; Q_PRESENT.rotation.y += dt * 3;
-    if (q.ft < f.tImp) { dot(p.x, p.y, p.z, [1, .85, .3], 2.2); if (Math.random() < 0.5) spark(p.x, p.y, p.z, rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), [1, .4, .4], 0.8); }
-    if (q.ft >= f.tEnd) { if (f.result.kind === 'in' || f.result.kind === 'wrong') Q_PRESENT.visible = false; qResult(); }
-  } else if (q.phase === 'result' || q.phase === 'done') {
+  if (q.phase === 'fly') flyStep(q, dt);
+  else if (q.phase === 'result' || q.phase === 'done') {
     q.rt -= dt;
-    if (q.rt <= 0) { if (q.phase === 'done') leaveQuest(); else if (q.n >= questN()) { Q_PRESENT.visible = false; BEACON.visible = false; endQuest(); } else nextPresent(); }
+    if (q.rt <= 0) { if (q.phase === 'done') leaveQuest(); else if (q.n >= questN()) { PRES[q.pi].visible = false; BEACON.visible = false; endQuest(q); } else nextPresent(); }
   }
 }
 // the cameras: behind the cannon while you aim; then out wide to watch the whole flight; then in close for the landing
@@ -2416,7 +2447,7 @@ function questCam(pl, dt) {
   const behind = () => { _qp.copy(q.P0).addScaledVector(f, -6.5); _qp.y += 2.4; _ql.copy(q.P0).addScaledVector(f, 26); _ql.y = q.P0.y + 3; };
   if (q.phase === 'aim' || q.phase === 'done' || !q.fly) behind();
   else {
-    const F = q.fly, t = q.ft, cur = Q_PRESENT.position;
+    const F = q.fly, t = q.ft, cur = PRES[q.pi].position;
     const hx = F.land.x - F.start.x, hz = F.land.z - F.start.z, HL = Math.max(1, Math.hypot(hx, hz));
     _qs.set(-hz / HL, 0, hx / HL);   // side-on to the flight
     if (q.phase === 'fly' && t < 0.35) behind();
@@ -2490,10 +2521,10 @@ function drawQuestMap() {
     const [a, b] = toMap(F.path[n].x, F.path[n].z); g.fillStyle = '#c8102e'; g.fillRect(a - 4 * u, b - 4 * u, 8 * u, 8 * u); g.fillStyle = '#ffd040'; g.fillRect(a - 1 * u, b - 4 * u, 2 * u, 8 * u);
   }
   // the crosshair: where it'd come down with no wind
-  if (twoP && q.phase === 'aim' && q.r < qRmin()) {   // pulled in over yourself: the way out
+  if (twoP && (q.phase === 'fly' || (q.phase !== 'done' && q.r < qRmin()))) {   // pulled in over yourself: the way out
     const on = q.r < QEXIT_R; g.fillStyle = on ? '#c8102e' : 'rgba(200,16,46,.75)'; g.font = `700 ${13 * u}px Fredoka,sans-serif`; g.textAlign = 'center';
     g.strokeStyle = on ? '#c8102e' : 'rgba(200,16,46,.6)'; g.lineWidth = 3 * u; g.beginPath(); g.arc(cx, cy, (QEXIT_R * k) + 6 * u, 0, 7); g.stroke();
-    g.fillText(on ? '↩ Back to the roof…' : '↩ Pull right in to go back to the roof', cx, cy + 30 * u);
+    g.fillText(on ? '↩ Back to the roof…' : q.phase === 'fly' ? '↩ Pull in here to go and guard it' : '↩ Pull right in to go back to the roof', cx, cy + 30 * u);
   }
   { const y = cy - q.r * k; g.strokeStyle = '#1e9a3a'; g.lineWidth = 2.5 * u; g.beginPath(); g.arc(cx, y, 9 * u, 0, 7); g.moveTo(cx - 15 * u, y); g.lineTo(cx - 4 * u, y); g.moveTo(cx + 4 * u, y); g.lineTo(cx + 15 * u, y); g.moveTo(cx, y - 15 * u); g.lineTo(cx, y - 4 * u); g.moveTo(cx, y + 4 * u); g.lineTo(cx, y + 15 * u); g.stroke();
     g.setLineDash([4 * u, 5 * u]); g.strokeStyle = 'rgba(30,154,58,.6)'; g.lineWidth = 1.5 * u; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx, y + 10 * u); g.stroke(); g.setLineDash([]);
@@ -2657,7 +2688,7 @@ const rp = createPlayers({
     ['', BB.replace('bb', 'bb lead') + 'Some naughties carry <b>power-ups</b>: rapid slime, triple slime, or the <b>bauble launcher</b>: 6 firework baubles that blast every naughty nearby. Not too close to the sleigh!'],
     ['🎚️', 'Every naughty you slime swings the needle to <b>NICE</b>. Every stolen present swings it to <b>NAUGHTY</b>. Get to NICE to <b>save Christmas</b> (big bonus). Hit NAUGHTY and it’s ruined. <b>3 minutes</b> till dawn (<b>4</b> on Hard).'],
     ['🟣', 'After a minute the naughties <b>shoot back</b> with purple slime. Each splat gunks up your view. Get <b>completely slimed</b> and it’s game over! Slime their globs out of the air.'],
-    ['🎁', '<b>Bonus:</b> look at the <b>sack of presents</b> for the <b>Present Delivery Quest</b>: lob presents down the town’s chimneys. Mind the wind! In 2-player, you get <b>a sack each</b> with <b>4 presents</b>: look at yours to start it while the other defends you both. Two red <b>snatchers</b> turn up straight away and circle high over the sleigh. Pull the map’s crosshair <b>right in over yourself</b> to dip back out, and look at your sack again to carry on. Every present down a chimney <b>wipes both windscreens</b>. They <b>snatch presents in mid-air</b>, so dip out and slime them before you launch!'],
+    ['🎁', '<b>Bonus:</b> look at the <b>sack of presents</b> for the <b>Present Delivery Quest</b>: lob presents down the town’s chimneys. Mind the wind! In 2-player, you get <b>a sack each</b> with <b>4 presents</b>: look at yours to start it while the other defends you both. Two red <b>snatchers</b> turn up straight away and circle high over the sleigh. Pull the map’s crosshair <b>right in over yourself</b> to dip back out, even while a present’s in the air, and look at your sack again to carry on. Every present down a chimney <b>wipes both windscreens</b>. They <b>snatch presents in mid-air</b>, so dip out and slime them before you launch!'],
     ['👥', '<b>2-player co-op</b>: two cannons on one sleigh. The minimap’s clock helps: “naughty at 3 o’clock!” You go on the 2-player board as a pair.'],
   ],
   menuExtra: () => `<div class="ssopts"><span class="grp"><b>Difficulty</b>${Object.keys(DIFF).map(d => `<button class="seg sm ${diff === d ? 'on' : ''}" data-m="d:${d}">${DIFF[d].name}</button>`).join('')}</span>
@@ -2712,7 +2743,7 @@ function clearField() {
   for (const s of shots) scene.remove(s.m); shots.length = 0;
   for (const s of eshots) scene.remove(s.m); eshots.length = 0;
   Object.assign(DIR, { para: 2.5, jet: 0, ground: 0, n: 0, gotPower: false, warned: -99, armed: false });
-  for (const S of SACKS) S.used = false; if (quest) leaveQuest(true); QSAVE[0] = QSAVE[1] = null; QCD = null;
+  for (const S of SACKS) S.used = false; if (quest) leaveQuest(true); QSAVE[0] = QSAVE[1] = null; QCD = null; PRES[0].visible = PRES[1].visible = false;
 }
 function startRound(two) {
   setMode(two); resetPlayers(); clearField(); resetPile();
@@ -2801,8 +2832,8 @@ function showResults(reason) {
            : `<div class="stat">Your best: <b>${fmtN(Math.max(best, top))}</b></div>`}
     ${arcadePostBlock()}
     <div class="rxp-modes"><button class="holdbtn" id="againBtn"><span class="ring"></span>Hold to play again</button><button class="ghost" data-m="home">⌂ Main menu</button>${isFull() ? '<button class="ghost" data-m="fs">⤡ Exit full screen</button>' : ''}</div>`,
-    m => m.startsWith('post') ? postRun(+m.slice(4)) : m === 'fs' ? (toggleFull(), $('card').querySelector('[data-m="fs"]')?.remove()) : m === 'home' ? location.reload() : again());
-  holdToAgain();
+    m => m.startsWith('team') ? fillTeam(ARC.teams[+m.slice(4)]) : m.startsWith('post') ? postRun(+m.slice(4)) : m === 'fs' ? (toggleFull(), $('card').querySelector('[data-m="fs"]')?.remove()) : m === 'home' ? location.reload() : again());
+  holdToAgain(); if (twoP && ARC.on && !ARC.note) showTeams(); tellNames();
   const t0 = performance.now(), bills = [...$('card').querySelectorAll('.bill')], tg = [...active().map(p => p.score), ...(twoP ? [top] : [])];
   const tally = () => { const k = Math.min(1, (performance.now() - t0) / 2000), e = 1 - Math.pow(1 - k, 3); bills.forEach((el, i) => el.textContent = fmtN(tg[i] * e)); if (k < 1) requestAnimationFrame(tally); };
   tally();
@@ -2844,14 +2875,14 @@ async function arcadeBridge() {
     const u = await ARC.Rexy.getUser();
     const p = u ? await ARC.Rexy.getProfile().catch(() => null) : null;
     setArcadeAuth(!!u, p && p.display_name);
-    addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'rexy:auth') setArcadeAuth(e.data.signedIn, e.data.displayName); });
+    addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'rexy:auth') setArcadeAuth(e.data.signedIn, e.data.displayName); if (e.origin === location.origin && e.source === window.parent && e.data && e.data.type === 'rexy:pickname') pickName(String(e.data.name || '')); });
     ARC.on = true;
   } catch (e) { ARC.on = false; ARC.note = 'The arcade board isn’t reachable right now.'; }
 }
 function setArcadeAuth(signedIn, name) {
   ARC.signedIn = !!signedIn; ARC.name = name || null;
   ARC.note = !signedIn ? 'Sign in at the top of the arcade page to put your score on the board.' : !name ? 'Choose a display name at the top of the arcade page first.' : '';
-  const box = $('card') && $('card').querySelector('.arcpost'); if (box && state === 'over') box.outerHTML = arcadePostBlock();
+  const box = $('card') && $('card').querySelector('.arcpost'); if (box && state === 'over') { box.outerHTML = arcadePostBlock(); if (twoP && ARC.on && !ARC.note) showTeams(); tellNames(); }
 }
 function controlFor(i) {
   const d = rp.device(i), c = rp.cfg.p[i];
@@ -2862,6 +2893,45 @@ function controlFor(i) {
 const coopOther = () => [0, 1].map(controlFor).find(c => c !== 'rexy_wheels') || 'mouse';
 const coopWheels = () => controlFor(0) === 'rexy_wheels' && controlFor(1) === 'rexy_wheels';
 const coopOpts = () => `<option value="rexy_wheels"${coopWheels() ? ' selected' : ''}>🎡 Both on hand wheels</option><option value="${coopOther()}"${coopWheels() ? '' : ' selected'}>Something else (Everything board)</option>`;
+// ---- team names: one team, one name (Rob, 22 Dec). Teams already on the co-op boards are offered to tap, and a new
+// team can't take a name that's there already, however it's spelt ("SantasGunners!" is still SantasGunners).
+const nrm = t => { const a = String(t || '').trim().toLowerCase(); return a.normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '') || a; };
+const pairKey = (a, b) => [nrm(a), nrm(b)].sort().join('|');
+async function loadTeams() {
+  const rows = ARC.Rexy.getTeams ? await ARC.Rexy.getTeams(Object.keys(DIFF).map(d => boardId(true, d))) : [], by = new Map();
+  for (const r of rows) {   // best score first
+    const nm = r.player_name; if (!nm) continue;
+    const key = nrm(r.team || nm); let T = by.get(key);
+    if (!T) by.set(key, T = { key, team: r.team || '', label: r.team || nm, names: null, at: '', pairs: new Set(), mine: {}, shown: new Set() });
+    T.shown.add(nm); T.mine[r.user_id] ??= nm;
+    if (Array.isArray(r.names) && r.names[0] && r.names[1]) { T.pairs.add(pairKey(...r.names)); if (r.created_at > T.at) { T.at = r.created_at; T.names = r.names; } }
+  }
+  return ARC.teams = [...by.values()];
+}
+const teamChips = () => (ARC.teams || []).slice(0, 6).map((T, i) => `<button type="button" class="ghost chip" data-m="team${i}">${escH(T.label)}</button>`).join('');
+function showTeams() {
+  loadTeams().then(() => { const el = $('pteams'); if (el && ARC.teams.length) el.innerHTML = '<span class="who">Played before? Tap your team:</span> ' + teamChips(); wireArc(); }).catch(() => {});
+}
+function fillTeam(T) {
+  if (!T || !$('pteam')) return;
+  $('pteam').value = T.team; if (T.names) { $('pnm0').value = T.names[0]; $('pnm1').value = T.names[1]; }
+  const n = $('pnote0'); if (n) { n.className = 'postnote'; n.textContent = `Filled in for ${T.label}.`; }
+}
+// a name clicked on the arcade's board, beside the game
+function pickName(name) {
+  if (state !== 'over' || ARC.posted[0] || !$('pnm0')) return;
+  if (!twoP) { $('pnm0').value = name; return; }
+  const go = () => fillTeam((ARC.teams || []).find(T => T.shown.has(name)));
+  ARC.teams ? go() : loadTeams().then(go).catch(() => {});
+}
+// tells the arcade whether there's a name box to fill, so its board can offer its names
+// the card only wires up the buttons it was opened with, so ones drawn later (team names, or the whole box after signing in) are done here
+function wireArc() {
+  document.querySelectorAll('#card .arcpost button[data-m]').forEach(b => b.onclick = e => { e.stopPropagation(); const m = b.dataset.m; m.startsWith('team') ? fillTeam(ARC.teams[+m.slice(4)]) : postRun(+m.slice(4)); });
+}
+function tellNames() {
+  wireArc();
+  if (rp.inArcade) try { window.parent.postMessage({ type: 'rexy:names', on: state === 'over' && !!$('pnm0') }, location.origin); } catch (e) {} }
 function arcadePostBlock() {
   if (!rp.inArcade) return '';
   if (!ARC.on || ARC.note) return `<div class="arcpost"><div class="postnote">🏆 ${escH(ARC.note || 'Connecting to the arcade board…')}</div></div>`;
@@ -2873,6 +2943,7 @@ function arcadePostBlock() {
       <div class="postrow"><span class="who">P1</span><input id="pnm0" maxlength="20" autocomplete="off" spellcheck="false" placeholder="${ARC.name ? escH(ARC.name) : 'Name'}" aria-label="Player 1's name">
         <span class="who">P2</span><input id="pnm1" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Name" aria-label="Player 2's name"></div>
       <div class="postrow"><span class="who">Team</span><input id="pteam" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Team name (optional)" aria-label="Team name"></div>
+      <div class="postrow" id="pteams">${ARC.teams?.length ? '<span class="who">Played before? Tap your team:</span> ' + teamChips() : ''}</div>
       <div class="postrow"><select id="pctl0" aria-label="Which board">${coopOpts()}</select><button class="seg" data-m="post0">Post ${fmtN(score)}</button></div>
       <div class="postnote" id="pnote0"></div></div>`;
   }
@@ -2896,17 +2967,28 @@ async function postRun(i) {
     const score = Math.round(twoP ? teamScore() : players[0].score);
     // the board takes names of 2 to 24 letters: a team shows as its team name (with the pair if it fits), else the pair,
     // shortened to fit. Everyone's full names still go with the score (meta.names / meta.team).
-    const team = ($('pteam')?.value || '').trim(), a1 = n1 || ARC.name || 'P1';
+    let team = ($('pteam')?.value || '').trim(); const a1 = n1 || ARC.name || 'P1';
     const cut = (t, n) => t.length <= n ? t : t.slice(0, Math.max(1, n - 1)).trimEnd() + '…';
     const pairFit = () => { const p = `${a1} & ${n2}`; if (p.length <= 24) return p; const each = 10; return `${cut(a1, each)} & ${cut(n2, each)}`; };
-    const playerName = twoP ? (team.length >= 2 ? (`${team} (${a1} & ${n2})`.length <= 24 ? `${team} (${a1} & ${n2})` : cut(team, 24)) : pairFit()) : (n1 || null);
+    let playerName = twoP ? (team.length >= 2 ? (`${team} (${a1} & ${n2})`.length <= 24 ? `${team} (${a1} & ${n2})` : cut(team, 24)) : pairFit()) : (n1 || null);
+    if (twoP) {
+      const teams = await loadTeams().catch(() => []), uid = (await ARC.Rexy.getUser())?.id, pk = pairKey(a1, n2);
+      const T = team ? teams.find(T => T.key === nrm(team)) : teams.find(T => !T.team && T.pairs.has(pk) && T.mine[uid]);
+      if (T) {
+        const who = T.names ? ` (${T.names.join(' & ')})` : '';
+        if (T.pairs.size && !T.pairs.has(pk)) throw { stop: `${T.label} is already on the board${who}. If that’s you, tap it above. If not, pick another team name.` };
+        if (!T.mine[uid]) throw { stop: `${T.label}${who} was posted from another arcade account. Sign in as that one, or pick another team name.` };
+        playerName = T.mine[uid]; if (T.team) team = T.team;   // the same team: same spelling, same line on the board
+      }
+    }
     const st = pl => ({ score: Math.round(pl.score), ...pl.stats, presentsLeft: pileLeft(), needle: +needle.toFixed(2), difficulty: diff, lasted: Math.round(ROUND - timeLeft) });
     const meta = twoP ? { players: 2, mode: 'coop', team: team || null, names: [n1 || ARC.name, n2], p1: st(players[0]), p2: st(players[1]) } : { players: 1, ...st(players[0]) };
     const r = await ARC.Rexy.submitScore(id, control, score, { playerName, meta, board });
     ARC.posted[i] = { name: r.name || playerName || ARC.name || 'You', html: r.rank ? `On the board at <b>#${r.rank}</b>.` : 'Posted.' };
     try { window.parent.postMessage({ type: 'rexy:gameover', id, control, score, rank: r.rank, board: board || undefined }, location.origin); } catch (e) {}
     const box = $('card').querySelector('.arcpost'); if (box) box.outerHTML = arcadePostBlock();
-  } catch (e) { btn.disabled = false; note.className = 'postnote err'; note.textContent = 'Couldn’t post: ' + (e && e.message || e); }
+    tellNames();
+  } catch (e) { btn.disabled = false; note.className = 'postnote err'; note.textContent = e && e.stop || 'Couldn’t post: ' + (e && e.message || e); }
 }
 
 // =====================================================================
@@ -2919,7 +3001,8 @@ function applyInput(inputs) {
     const pl = players[inp.i]; if (!pl) continue;
     if (quest && inp.i === quest.pi) {   // the quest: pan turns the map, tilt moves the crosshair in and out (in a straight line), Fire launches
       const ax = Math.abs(inp.aim.x) > 0.2 ? 0 : inp.aim.x, ay = Math.abs(inp.aim.y) > 0.2 ? 0 : inp.aim.y;   // a sudden huge jump in one frame is a mouse glitch: ignore it
-      quest.az -= ax; quest.r = Math.max(twoP && quest.phase === 'aim' ? 0 : qRmin(), Math.min(qRmax(), quest.r - ay * QUEST.tilt));   // tilt up = crosshair up the map, further away
+      quest.az -= ax; const up = twoP && quest.phase !== 'aim';   // 2 players: while a present's in the air the crosshair pulls in faster, for a quick way out
+      quest.r = Math.max(twoP ? 0 : qRmin(), Math.min(qRmax(), quest.r - ay * QUEST.tilt * (up ? 2.5 : 1)));   // tilt up = crosshair up the map, further away
       if (inp.pressed.fire && quest.phase === 'aim' && state === 'play' && quest.r >= qRmin()) qLaunch();
       pl.ads = false; continue;
     }
@@ -2947,7 +3030,7 @@ function tick(dt) {
     updateSnow(dt); updateGlitter(dt); updateFw(dt); updateDots(dt); updateFx(dt);
     return;
   }
-  if (twoP && state === 'play') { updateCountdown(dt); updateLurkers(dt); }
+  if (twoP && state === 'play') { updateCountdown(dt); updateLurkers(dt); updateHeld(dt); }
   SACKS[0].g.visible = sackOn(0) || state === 'menu'; SACKS[1].g.visible = sackOn(1);   // each sack shows only while it can be started
   if (quest && twoP && state === 'play') updateQuest(dt);   // 2 players: the round carries on round the quest
   if (quest && !twoP) {   // 1 player: the round waits
@@ -3042,7 +3125,7 @@ if (gfxLvl) applyGfx(gfxLvl);
 {
   const tmp = [makeNaughty('para', 'baubles').g, makeNaughty('jet', 'rapid').g, makeNaughty('ground', 'triple').g, makePresent(), makeSlimeShot(), makeFlakShot(), makeEnemyShot()];
   { const N = makeNaughty('para'); N.core.material = N_DAZED; tmp.push(N.g); }
-  SACKS[1].g.visible = SACK.g.visible = BEACON.visible = AIM_RING.visible = Q_PRESENT.visible = true;   // (hidden again by the game straight after)
+  SACKS[1].g.visible = SACK.g.visible = BEACON.visible = AIM_RING.visible = PRES[0].visible = PRES[1].visible = true;   // (hidden again by the game straight after)
   // put them right in front of the camera on the roof (so their shadows get set up too), draw one frame, then take them away
   tmp.forEach((o, i) => { o.position.set(PILE_C.x + 4 + i * 1.5, RY + 1, (i % 2 ? 1 : -1) * 2); o.traverse(c => { c.visible = true; if (c.isMesh || c.isPoints || c.isSprite) c.frustumCulled = false; }); scene.add(o); });
   fireball(new THREE.Vector3(0, -50, 0), 0.3); puff(new THREE.Vector3(0, -50, 0), 0xffffff, 0.3, 0.2);
@@ -3050,7 +3133,7 @@ if (gfxLvl) applyGfx(gfxLvl);
   const cam = players[0].cam; cam.position.set(PILE_C.x - 4, RY + 6, 0); cam.lookAt(PILE_C.x + 8, RY, 0); cam.updateMatrixWorld();
   try { renderer.compile(scene, cam); renderer.render(scene, cam); } catch (e) {}
   tmp.forEach(o => scene.remove(o));
-  BEACON.visible = AIM_RING.visible = Q_PRESENT.visible = false;
+  BEACON.visible = AIM_RING.visible = PRES[0].visible = PRES[1].visible = false;
 }
 rp.menu();
 if (rp.inArcade) arcadeBridge();
@@ -3062,7 +3145,7 @@ window.SS = { get state() { return state; }, renderer, players, rp, naughties, s
   start: n => rp.start(+n || 1), endRound, get intro() { return intro; }, endIntro, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   get needle() { return needle; }, set needle(v) { needle = v; }, pileLeft,
   spawnPara, spawnJet, spawnGround, slay: (N, i = 0) => slay(N, players[i], N.b.getWorldPosition(new THREE.Vector3()), 'slime'),
-  power: (k = 'baubles', i = 0) => givePower(players[i], k, players[i].eye.clone()), teamScore, eshots, SACK, SACKS, startQuest, get quest() { return quest; }, qLaunch, qSimulate, qSolve, qRange, splatPlayer: (i = 0) => splatPlayer(players[i]),
+  power: (k = 'baubles', i = 0) => givePower(players[i], k, players[i].eye.clone()), teamScore, eshots, SACK, SACKS, startQuest, get quest() { return quest; }, QSAVE, PRES, ARC, qLaunch, qSimulate, qSolve, qRange, splatPlayer: (i = 0) => splatPlayer(players[i]),
   get diff() { return diff; }, set diff(v) { diff = v; }, get tips() { return tipsOn; }, set tips(v) { tipsOn = v; }, armNaughty, naughtyShoot, arc: ARC, postRun, setAds(v, i = 0) { players[i].forceAds = v; }, targets, groundAt };
 </script>
 </body>

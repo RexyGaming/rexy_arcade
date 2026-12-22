@@ -229,7 +229,8 @@ body.fillscreen #btnFillExit{display:block; opacity:1;}
 /* ---- challenge a time on the board ----
    A racing time is a lap somebody drove, so the row it sits on is a button:
    click it and the lap is offered as a race in the game next door. */
-.boardScroll tr.pickable{cursor:pointer;}
+.boardScroll tr.pickable, .boardScroll .picknames tr[data-i]{cursor:pointer;}
+.boardScroll .picknames tr[data-i]:hover td{background:var(--inset);}
 .boardScroll tr.pickable:hover td{background:var(--inset);}
 .boardScroll tr.picked td{background:var(--inset); box-shadow:inset 0 1px 0 var(--blue-deep);}
 .boardScroll tr.chalrow td{background:var(--inset); font-size:.76rem; color:var(--muted);

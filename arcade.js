@@ -470,8 +470,10 @@ function boardHead(bonuses) {
     + (bonuses ? `<th class="bcol" title="Bonuses found">★</th><th class="bcol" title="Found first, before anyone else">🥇</th>` : "")
     + `<th></th></tr>`;
 }
+let boardTick = 0;                         // only the newest request may draw: a slow answer must not land on another filter
 async function loadBoard() {
   if (!activeGame) return;
+  const tick = ++boardTick;
   closeChallenge();
   // A reload means a time may have been posted, so whatever the story said is
   // out of date. Redraw it if it is open; otherwise let opening it do the work.
@@ -484,7 +486,7 @@ async function loadBoard() {
       Rexy.getLeaderboard(g.id, filterControl, filterPeriod, 50),
       hasB ? Bonus.getBonusBoard(g.id, g.bonuses).catch(() => null) : null,
     ]);
-    if (g !== activeGame) return;          // switched games while loading
+    if (g !== activeGame || tick !== boardTick) return;   // switched games or filter while loading
     // games with hidden bonuses get two more columns: bonuses found, and found first by anyone
     const showB = hasB && !!bonus, cols = showB ? 6 : 4;
     boardHead(showB);
@@ -520,6 +522,7 @@ async function loadBoard() {
         : (currentUser ? "No score from you on this filter yet."
                        : "Sign in to appear on the board."));
   } catch (e) {
+    if (tick !== boardTick) return;
     el.boardBody.innerHTML = `<tr class="emptyRow"><td colspan="6">Board unavailable.</td></tr>`;
     boardSay(humanError(e), true);
   }
@@ -700,7 +703,16 @@ el.boardBody.addEventListener("click", async (e) => {
   if (e.target.closest("button")) return;
   const tr = e.target.closest("tr[data-i]");
   if (tr && canChallenge(activeGame)) pickRow(tr);
+  else if (tr && namePick && boardRows[+tr.dataset.i]) {   // the game has a name box open: put this name in it
+    const name = boardRows[+tr.dataset.i].display_name;
+    postToGame({ type: "rexy:pickname", name });
+    boardSay(`“${name}” filled in. Check it, then post.`);
+  }
 });
+
+// A game with a "put your name in" box open says so ({type:'rexy:names', on}), and the board's names become clickable.
+let namePick = false;
+function setNamePick(on) { namePick = !!on; el.boardBody.classList.toggle("picknames", namePick); }
 
 // ---------- routing / game view ----------
 function postToGame(msg) {
@@ -711,7 +723,7 @@ function postToGame(msg) {
 // you leave the game or close the page. Signed in or guest, nothing that says who.
 const play = { id: null, ms: 0, since: 0 };
 function playTick() { if (play.id && play.since) { play.ms += performance.now() - play.since; play.since = document.hidden ? 0 : performance.now(); } }
-function playStart(g) { playEnd(); Object.assign(play, { id: g.id, ms: 0, since: document.hidden ? 0 : performance.now() }); }
+function playStart(g) { playEnd(); setNamePick(false); Object.assign(play, { id: g.id, ms: 0, since: document.hidden ? 0 : performance.now() }); }
 function playEnd() {
   if (!play.id) return;
   playTick();
@@ -844,6 +856,7 @@ addEventListener("message", (e) => {
   // One game can post to several boards (Santa Slays: a board per difficulty, solo and co-op). The game says which
   // board it's on (rexy:board, as you change difficulty or start a round); a run posted to a sibling board on the
   // same shelf moves there too. The game itself keeps running.
+  if (d.type === "rexy:names") { setNamePick(d.on); return; }
   if (d.type === "rexy:board" && d.id) { if (switchBoard(d.id)) loadBoard(); return; }
   if (d.type === "rexy:gameover" && activeGame && d.id !== activeGame.id) switchBoard(d.id);
   if (d.type === "rexy:gameover" && activeGame && d.id === activeGame.id) {
