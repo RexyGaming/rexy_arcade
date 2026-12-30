@@ -660,7 +660,7 @@ function sfxCoin(){
 // ---------- geometry, built once the level has loaded ----------
 let B={x0:-1e4,y0:-1e4,x1:1e4,y1:1e4};
 let ROAD_PATHS=[], KERB_PATH=null, FIN={rows:6, clip:false}, MINI_B=null;
-let RUMBLE=[];      // red-and-white kerbing, laid on the inside of every corner
+let RUMBLE=[];      // red-and-white kerbing: one strip per corner, on its apex
 
 // A real circuit paints the inside of its corners red and white, and that is
 // what tells you a corner is coming and where its apex is. In League the course
@@ -673,12 +673,12 @@ let RUMBLE=[];      // red-and-white kerbing, laid on the inside of every corner
 // they stay the same size however finely the road happens to be sampled.
 const RUMBLE_CFG = { minTurn: 0.009, full: 0.030, apexTurn: 0.020, lead: 8,
                      span: 0.5, minLen: 320, maxLen: 1100, joinGap: 500, minCorner: 300,
-                     block: 100, depth: 54, minPiece: 220 };
+                     block: 100, depth: 54, minPiece: 220, roomMin: 1.6, fade: 90 };
 function buildRumble(){
   RUMBLE=[];
   if(!IS_LEAGUE) return;
   for(const r of TRACK.roads){
-    const p=r.p, n=p.length;
+    const p=r.p, n=p.length, halfW=r.w/2;
     if(n<5) continue;
     // a lap exported from the editor comes back to its start to within rounding,
     // not exactly, so "joined up" is judged against the width of the road
@@ -734,53 +734,61 @@ function buildRumble(){
       }
       if(peak < RUMBLE_CFG.apexTurn) continue;   // a sweep you take flat: no kerb
       if(len  < RUMBLE_CFG.minCorner) continue;  // a flicker in the spline, not a corner
-      // how much of the corner to cover, and how deep - a gentle bend gets a
-      // shorter, shallower kerb than a hairpin, the way a real circuit does
       const half=Math.min(Math.max(len*RUMBLE_CFG.span, RUMBLE_CFG.minLen), RUMBLE_CFG.maxLen)/2;
       const k0=Math.min(1,(peak-RUMBLE_CFG.minTurn)/(RUMBLE_CFG.full-RUMBLE_CFG.minTurn));
-      // Blocks are gathered per corner rather than pushed as they are worked out,
-      // so that a band broken up by the fade above can be looked at as a whole: a
-      // lone block stranded on the tarmac reads as litter, not as kerbing.
-      let piece=[], lastM=-99;
-      const keep = () => {
-        if(!piece.length) return;
-        let span=0; for(const b of piece) span+=b.w;
-        if(span>=RUMBLE_CFG.minPiece) for(const b of piece) RUMBLE.push(b);
-        piece=[];
-      };
+
+      // Which samples may carry kerb at all. A kerb lies along the inside edge of
+      // the road, which is the centre line stepped in by half a width - and that
+      // offset turns itself inside out as soon as the bend is tighter than the
+      // step. What comes out is a cusp: the strip folds back on itself and throws
+      // a spike across the corner. So this is a hard gate on the geometry rather
+      // than a fade - where the bend leaves no inside edge, the kerb stops.
+      const ok=[];
       for(let m=0;m<idx.length;m++){
-        const off=pos[m]-pos[ai], dist=Math.abs(off);
-        if(dist>half) continue;
-        const u=dist/half;
+        const off=pos[m]-pos[ai];
+        if(Math.abs(off)>half) continue;
         const i=idx[m];
-        // A corner can be tighter than the road is wide, and then the inside of it
-        // closes to a point: there is no inside edge left to paint, and anything laid
-        // there walks past the centre of the turn and out the far side. The kerb fades
-        // away as a bend closes up, so a fold in the road gets kerb either side of it
-        // rather than a handful of blocks thrown across the tarmac.
-        const bend = Math.abs(turn[i])/(RUMBLE_CFG.lead*step[i] || 1);
-        const rad = bend>1e-6 ? 1/bend : Infinity;
-        const room = Math.max(0, Math.min(1, (rad/(r.w/2) - 0.9)/0.7));
-        const k=k0*(u<0.6 ? 1 : (1-u)/0.4)*room; // flat through the apex, faded at the ends
-        if(k<=0.02) continue;
-        if(m !== lastM+1) keep();                // the fade broke the band here
-        lastM=m;
-        const a=at(i-1), b=at(i+1);
-        let dx=b[0]-a[0], dy=b[1]-a[1];
-        const dl=Math.hypot(dx,dy)||1; dx/=dl; dy/=dl;
-        // The normal towards the INSIDE of the turn. Which side that is follows
-        // from the sign of the turn, and the canvas has y pointing down, so it is
-        // the opposite of what the same expression would mean on paper. Checked
-        // against a circle driven both ways round: every block lands inside it.
-        const sx = c[2]>0 ? -dy : dy, sy = c[2]>0 ? dx : -dx;
-        const edge = r.w/2, q = at(i);
-        // blocks alternate by distance from the start of the band, so every band
-        // opens on a full block however finely the road happens to be sampled
-        piece.push({ x:q[0]+sx*(edge-RUMBLE_CFG.depth*0.5*k), y:q[1]+sy*(edge-RUMBLE_CFG.depth*0.5*k),
-                     dx:dx, dy:dy, w:step[i]*1.25, d:RUMBLE_CFG.depth*k,
-                     on: Math.floor((off+half)/RUMBLE_CFG.block)%2===0 });
+        const bend=Math.abs(turn[i])/(RUMBLE_CFG.lead*step[i] || 1);
+        const rad=bend>1e-6 ? 1/bend : Infinity;
+        if(rad < RUMBLE_CFG.roomMin*halfW) continue;
+        ok.push([m,i,off]);
       }
-      keep();
+      // split where that gate broke the run
+      const groups=[]; let cur=[];
+      for(const o of ok){
+        if(cur.length && o[0]!==cur[cur.length-1][0]+1){ groups.push(cur); cur=[]; }
+        cur.push(o);
+      }
+      if(cur.length) groups.push(cur);
+
+      for(const g of groups){
+        let span=0; for(const o of g) span+=step[o[1]];
+        if(span < RUMBLE_CFG.minPiece || g.length<2) continue;  // too short to read as kerbing
+        const piece=[];
+        let run=0;
+        for(const [m,i,off] of g){
+          // ramp up and down over a fixed distance at each end of THIS piece, so
+          // wherever the geometry cut it short it still opens and closes like a kerb
+          const toEnd=Math.min(run, span-run);
+          const u=Math.min(1, Math.abs(off)/half);
+          const k=k0*Math.min(1, toEnd/RUMBLE_CFG.fade)*(u<0.6 ? 1 : (1-u)/0.4);
+          run+=step[i];
+          if(k<=0.02) continue;
+          const a=at(i-1), b=at(i+1);
+          let dx=b[0]-a[0], dy=b[1]-a[1];
+          const dl=Math.hypot(dx,dy)||1; dx/=dl; dy/=dl;
+          // The normal towards the INSIDE of the turn. Which side that is follows
+          // from the sign of the turn, and the canvas has y pointing down, so it is
+          // the opposite of what the same expression would mean on paper. Checked
+          // against a circle driven both ways round: every block lands inside it.
+          const sx = c[2]>0 ? -dy : dy, sy = c[2]>0 ? dx : -dx;
+          const q = at(i);
+          // the point sits ON the road's edge; the kerb grows inwards from there
+          piece.push({ x:q[0]+sx*halfW, y:q[1]+sy*halfW, nx:-sx, ny:-sy,
+                       d:RUMBLE_CFG.depth*k, at:run });
+        }
+        if(piece.length>1) RUMBLE.push(piece);
+      }
     }
   }
 }
@@ -3578,16 +3586,27 @@ function drawStart(){
 // The red-and-white kerbing on the inside of every corner. Drawn in world
 // space, inside the same transform the road is, and under everything that
 // moves - it is part of the track, not something on it.
+// Kerbing is drawn as a continuous strip rather than a row of loose tiles:
+// neighbouring quads share their corners, so the band has one unbroken edge
+// along the road and one along its inside face. Tiles standing on their own
+// each tangent to their own point, left a staircase down the outside of every
+// bend and the odd one stranded on the tarmac.
 function drawRumble(){
   if(!RUMBLE.length) return;
-  for(const k of RUMBLE){
-    if(k.d < 1) continue;
-    ctx.save();
-    ctx.translate(k.x, k.y);
-    ctx.rotate(Math.atan2(k.dy, k.dx));
-    ctx.fillStyle = k.on ? 'rgba(206,47,42,.92)' : 'rgba(238,238,238,.92)';
-    ctx.fillRect(-k.w/2, -k.d/2, k.w, k.d);
-    ctx.restore();
+  const RED='rgba(206,47,42,.92)', PALE='rgba(238,238,238,.92)';
+  for(const piece of RUMBLE){
+    for(let i=0;i<piece.length-1;i++){
+      const a=piece[i], b=piece[i+1];
+      if(a.d<1 && b.d<1) continue;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineTo(b.x+b.nx*b.d, b.y+b.ny*b.d);
+      ctx.lineTo(a.x+a.nx*a.d, a.y+a.ny*a.d);
+      ctx.closePath();
+      ctx.fillStyle = Math.floor(a.at/RUMBLE_CFG.block)%2===0 ? RED : PALE;
+      ctx.fill();
+    }
   }
 }
 
