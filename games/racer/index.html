@@ -671,46 +671,116 @@ let RUMBLE=[];      // red-and-white kerbing, laid on the inside of every corner
 // turn at each point gives both whether to paint and which edge to paint on.
 // Blocks alternate along the kerb by distance travelled, not by point index, so
 // they stay the same size however finely the road happens to be sampled.
-const RUMBLE_CFG = { minTurn: 0.009, full: 0.030, block: 46, depth: 30, lead: 3 };
+const RUMBLE_CFG = { minTurn: 0.009, full: 0.030, apexTurn: 0.020, lead: 8,
+                     span: 0.5, minLen: 320, maxLen: 1100, joinGap: 500, minCorner: 300,
+                     block: 100, depth: 54, minPiece: 220 };
 function buildRumble(){
   RUMBLE=[];
   if(!IS_LEAGUE) return;
   for(const r of TRACK.roads){
     const p=r.p, n=p.length;
     if(n<5) continue;
-    const closed = Math.hypot(p[0][0]-p[n-1][0], p[0][1]-p[n-1][1]) < 1;
+    // a lap exported from the editor comes back to its start to within rounding,
+    // not exactly, so "joined up" is judged against the width of the road
+    const closed = Math.hypot(p[0][0]-p[n-1][0], p[0][1]-p[n-1][1]) < r.w*0.05;
     const at = i => p[closed ? ((i%(n-1))+(n-1))%(n-1) : Math.max(0,Math.min(n-1,i))];
-    // turn and step at every point, smoothed over a few samples so a spline's own
+    // turn and step at every point, smoothed over a good stretch so a spline's own
     // ripple between waypoints does not read as a string of tiny corners
-    const turn=[], step=[];
+    const turn=[], step=[], s=[];
+    let along=0;
     for(let i=0;i<n;i++){
       const a=at(i-RUMBLE_CFG.lead), b=at(i), c=at(i+RUMBLE_CFG.lead);
       const a1=Math.atan2(b[1]-a[1], b[0]-a[0]), a2=Math.atan2(c[1]-b[1], c[0]-b[0]);
       let t=a2-a1; while(t>Math.PI)t-=Math.PI*2; while(t<-Math.PI)t+=Math.PI*2;
       turn.push(t);
-      step.push(Math.hypot(c[0]-a[0], c[1]-a[1])/(2*RUMBLE_CFG.lead) || 1);
+      const st=Math.hypot(c[0]-a[0], c[1]-a[1])/(2*RUMBLE_CFG.lead) || 1;
+      step.push(st); s.push(along); along+=st;
     }
-    let run=0;
-    for(let i=0;i<n;i++){
-      const t=turn[i], mag=Math.abs(t);
-      run += step[i];
-      if(mag < RUMBLE_CFG.minTurn) continue;
-      // how far in from the edge, and how strongly - a gentle bend gets a
-      // shorter kerb than a hairpin, the way a real circuit does
-      const k=Math.min(1,(mag-RUMBLE_CFG.minTurn)/(RUMBLE_CFG.full-RUMBLE_CFG.minTurn));
-      const a=at(i-1), b=at(i+1);
-      let dx=b[0]-a[0], dy=b[1]-a[1];
-      const dl=Math.hypot(dx,dy)||1; dx/=dl; dy/=dl;
-      // The normal towards the INSIDE of the turn. Which side that is follows
-      // from the sign of the turn, and the canvas has y pointing down, so it is
-      // the opposite of what the same expression would mean on paper. Checked
-      // against a circle driven both ways round: every block lands inside it.
-      const sx = t>0 ? -dy : dy, sy = t>0 ? dx : -dx;
-      const edge = r.w/2;
-      const q = at(i);
-      RUMBLE.push({ x:q[0]+sx*(edge-RUMBLE_CFG.depth*0.5*k), y:q[1]+sy*(edge-RUMBLE_CFG.depth*0.5*k),
-                    dx:dx, dy:dy, w:step[i]*1.25, d:RUMBLE_CFG.depth*k,
-                    on: Math.floor(run/RUMBLE_CFG.block)%2===0 });
+    // ---- one stretch of kerb per CORNER, not per bent sample ----
+    // Painting every point that bends at all lines the whole lap and tells you
+    // nothing. A corner is a stretch that keeps bending the same way; what is
+    // worth marking is its apex, so each corner gets one band of kerb centred
+    // there and the straights and sweeps are left bare.
+    const sign = turn.map(t => Math.abs(t) < RUMBLE_CFG.minTurn ? 0 : Math.sign(t));
+    const runs=[];
+    for(let i=0;i<n;){
+      if(!sign[i]){ i++; continue; }
+      let j=i; while(j+1<n && sign[j+1]===sign[i]) j++;
+      runs.push([i,j,sign[i]]); i=j+1;
+    }
+    // a corner that straddles the start of the list is still one corner
+    if(closed && runs.length>1){
+      const f=runs[0], l=runs[runs.length-1];
+      if(f[0]===0 && l[1]===n-1 && f[2]===l[2]){ f[0]=l[0]-n; runs.pop(); }
+    }
+    // and a sample or two falling under the threshold mid-corner should not chop
+    // it into three, so stretches bending the same way and close together join up
+    const corners=[];
+    for(const q of runs){
+      const m=corners[corners.length-1];
+      const gap = m ? s[((q[0]%n)+n)%n] - s[((m[1]%n)+n)%n] : Infinity;
+      if(m && m[2]===q[2] && gap < RUMBLE_CFG.joinGap) m[1]=q[1];
+      else corners.push(q.slice());
+    }
+    for(const c of corners){
+      const idx=[];
+      for(let k=c[0];k<=c[1];k++) idx.push(((k%n)+n)%n);
+      let peak=0, ai=0, len=0;
+      const pos=[];
+      for(let m=0;m<idx.length;m++){
+        const mag=Math.abs(turn[idx[m]]);
+        if(mag>peak){ peak=mag; ai=m; }
+        pos.push(len); len+=step[idx[m]];
+      }
+      if(peak < RUMBLE_CFG.apexTurn) continue;   // a sweep you take flat: no kerb
+      if(len  < RUMBLE_CFG.minCorner) continue;  // a flicker in the spline, not a corner
+      // how much of the corner to cover, and how deep - a gentle bend gets a
+      // shorter, shallower kerb than a hairpin, the way a real circuit does
+      const half=Math.min(Math.max(len*RUMBLE_CFG.span, RUMBLE_CFG.minLen), RUMBLE_CFG.maxLen)/2;
+      const k0=Math.min(1,(peak-RUMBLE_CFG.minTurn)/(RUMBLE_CFG.full-RUMBLE_CFG.minTurn));
+      // Blocks are gathered per corner rather than pushed as they are worked out,
+      // so that a band broken up by the fade above can be looked at as a whole: a
+      // lone block stranded on the tarmac reads as litter, not as kerbing.
+      let piece=[], lastM=-99;
+      const keep = () => {
+        if(!piece.length) return;
+        let span=0; for(const b of piece) span+=b.w;
+        if(span>=RUMBLE_CFG.minPiece) for(const b of piece) RUMBLE.push(b);
+        piece=[];
+      };
+      for(let m=0;m<idx.length;m++){
+        const off=pos[m]-pos[ai], dist=Math.abs(off);
+        if(dist>half) continue;
+        const u=dist/half;
+        const i=idx[m];
+        // A corner can be tighter than the road is wide, and then the inside of it
+        // closes to a point: there is no inside edge left to paint, and anything laid
+        // there walks past the centre of the turn and out the far side. The kerb fades
+        // away as a bend closes up, so a fold in the road gets kerb either side of it
+        // rather than a handful of blocks thrown across the tarmac.
+        const bend = Math.abs(turn[i])/(RUMBLE_CFG.lead*step[i] || 1);
+        const rad = bend>1e-6 ? 1/bend : Infinity;
+        const room = Math.max(0, Math.min(1, (rad/(r.w/2) - 0.9)/0.7));
+        const k=k0*(u<0.6 ? 1 : (1-u)/0.4)*room; // flat through the apex, faded at the ends
+        if(k<=0.02) continue;
+        if(m !== lastM+1) keep();                // the fade broke the band here
+        lastM=m;
+        const a=at(i-1), b=at(i+1);
+        let dx=b[0]-a[0], dy=b[1]-a[1];
+        const dl=Math.hypot(dx,dy)||1; dx/=dl; dy/=dl;
+        // The normal towards the INSIDE of the turn. Which side that is follows
+        // from the sign of the turn, and the canvas has y pointing down, so it is
+        // the opposite of what the same expression would mean on paper. Checked
+        // against a circle driven both ways round: every block lands inside it.
+        const sx = c[2]>0 ? -dy : dy, sy = c[2]>0 ? dx : -dx;
+        const edge = r.w/2, q = at(i);
+        // blocks alternate by distance from the start of the band, so every band
+        // opens on a full block however finely the road happens to be sampled
+        piece.push({ x:q[0]+sx*(edge-RUMBLE_CFG.depth*0.5*k), y:q[1]+sy*(edge-RUMBLE_CFG.depth*0.5*k),
+                     dx:dx, dy:dy, w:step[i]*1.25, d:RUMBLE_CFG.depth*k,
+                     on: Math.floor((off+half)/RUMBLE_CFG.block)%2===0 });
+      }
+      keep();
     }
   }
 }
@@ -3931,7 +4001,7 @@ function loadAssets(){
 // a handle for automated testing, the way the kit's demo and Pea Shooter have one
 window.RexyRacer={ get rp(){return rp;}, PS:PS, get track(){return TRACK;},
                    get eng(){return ENG;}, get full(){return [PLAY_FULL, isFull()];},
-                   get spec(){return SPEC;}, get ghosts(){return [GHOST, GHOST2];}, get decks(){return DECKS;},
+                   get spec(){return SPEC;}, get ghosts(){return [GHOST, GHOST2];}, get decks(){return DECKS;}, get kerbs(){return RUMBLE;},
                    get playScale(){return playScale(0);} };
 
 (async function boot(){
