@@ -471,5 +471,28 @@
       "note": "Co-op teams mix controllers, so this board has just two choices."
     },
     "status": "live"
+  },
+  {
+    "id": "the-rexinator",
+    "title": "Rexy Racer — Level Two - The Rexinator",
+    "description": "Three laps of the Rexy R, bridges and all. Pick a car, and chase a ghost.",
+    "thumb": "art/the-rexinator.png",
+    "url": "games/racer/index.html?level=the-rexinator",
+    "inputs": [
+      "rexy_wheels",
+      "mouse"
+    ],
+    "group": "racer-league",
+    "board": {
+      "control": "wheels",
+      "note": "The League board opens on the hand-wheels filter: a League time is a hand-wheel time. Every control is still there in the dropdown."
+    },
+    "score": {
+      "type": "time",
+      "base": 600000,
+      "decimals": 2,
+      "note": "Submitted as base minus total milliseconds, so faster is a higher score."
+    },
+    "status": "test"
   }
 ]
