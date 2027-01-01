@@ -493,6 +493,6 @@
       "decimals": 2,
       "note": "Submitted as base minus total milliseconds, so faster is a higher score."
     },
-    "status": "test"
+    "status": "live"
   }
 ]
