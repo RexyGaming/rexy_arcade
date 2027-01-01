@@ -222,6 +222,10 @@ const scoreTime = v => ((SCORE_BASE - v)/1000).toFixed(2)+'s';
 // of the run. Trial levels never see any of it. Set once the level has loaded.
 const LG = RacerCore.LEAGUE;
 let IS_LEAGUE = false, GATES = [], GATE_INFO = [];
+// Where the lap actually turns over, as an arc length along the loop, and
+// which gate (if any) is painted there. -1 means no gate is: then the
+// chequer is laid across the road at LAP_S itself.
+let LAP_S = 0, GATE_FINISH = -1;
 
 let TRACK=null, ART={}, SND={}, W=null, GAME_ID='';
 
@@ -884,8 +888,9 @@ function prepareGeometry(){
   const at=W.roadAt(TRACK.finish[0],TRACK.finish[1]);
   FIN = (at && !at.kerb) ? {rows:Math.max(2,Math.round(at.w/50)), clip:false} : {rows:8, clip:!!KERB_PATH};
   // League counts laps off the course itself now, so a course needs no gates -
-  // only a closed road to go round. gates[0], where a level still has one, is
-  // kept purely as the start/finish line to draw.
+  // only a closed road to go round. The gates a level does have are paint: the
+  // one on the start/finish wears the chequer and the rest are sector markers.
+  // Which is which is findLapLine's job, not the order they are listed in.
   IS_LEAGUE = TRACK.mode==='league';
   // A League car is a racing car and takes up a real share of the road, where a
   // time trial's marker is a dot to thread through gaps with. Everything reads
@@ -894,13 +899,14 @@ function prepareGeometry(){
   // once is the whole change, and a trial level loaded afterwards gets the
   // original back because this runs on every level.
   CFG.markerR = RacerCore.RULES.markerR * (IS_LEAGUE ? LG.carScale : 1);
-  // gates[0] is the start/finish line. Any gate after it is a marker line
-  // painted across the road - nothing to cross and nothing to miss, but it
-  // tells you where you are round the lap, which is what a circuit's own
-  // sector lines do.
+  // Gates are marker lines painted across the road - nothing to cross and
+  // nothing to miss, but they tell you where you are round the lap, the way a
+  // circuit's own sector lines do. Which one is the start/finish is worked out
+  // from where it sits, not from being first in the list: see findLapLine.
   GATES = IS_LEAGUE ? TRACK.gates.slice(0) : [];
   GATE_INFO = GATES.map(g=>RacerCore.gateInfo(g));
   buildPath();
+  findLapLine();
   if(IS_LEAGUE && !PATH) IS_LEAGUE = false;      // no loop to go round after all
   buildDecks();
   buildRumble();        // these two only happen in League, which is settled above
@@ -3073,6 +3079,33 @@ function buildPath(){
   // has actually covered - and this is the backstop behind it.
   PATH={pts, seg, cum, n, total:cum[n], w:r.w, safe:cum[n]*0.25};
 }
+// The lap turns over where the car starts, not at whichever gate happens to
+// be first in the file. A course may paint a gate there, and then that gate is
+// the start/finish and wears the chequer; a course may put its gates purely
+// mid-lap, as sector markers, and then the chequer is laid across the road at
+// the start itself and every gate is a sector line. Worked out once a level is
+// loaded, because neither the start nor the gates move after that.
+function findLapLine(){
+  LAP_S = 0; GATE_FINISH = -1;
+  if(!IS_LEAGUE || !PATH || !TRACK.start) return;
+  const at = pathAt(TRACK.start[0], TRACK.start[1], null);
+  if(!at) return;
+  LAP_S = at.s;
+  // A gate counts as the start/finish if it is painted on the lap line - near
+  // enough that two lines there would be the same line. Generous, because a
+  // gate is placed by hand across a road that has width, but nowhere near the
+  // gap to a sector marker.
+  const tol = Math.min(600, PATH.total*0.03);
+  let best = -1, bestD = Infinity;
+  GATE_INFO.forEach((gi,k)=>{
+    const g = pathAt(gi.mid[0], gi.mid[1], null);
+    if(!g) return;
+    const d = Math.abs(arcDelta(LAP_S, g.s));
+    if(d < bestD){ bestD = d; best = k; }
+  });
+  if(bestD <= tol) GATE_FINISH = best;
+}
+
 // Nearest point on the loop to (px,py), as an arc length. `near` is the arc
 // length it was last found at; pass null to search the whole loop (only ever
 // done once, when a car is put on the grid).
@@ -3585,23 +3618,33 @@ function drawFinishLine(){
   ctx.setTransform(1,0,0,1,0,0);
 }
 
-// The lines painted across the track. The first gate is the start/finish line,
-// in chequer; every gate after it is a marker line, the way a circuit paints the
-// end of a sector. Laps are counted off the course itself, so none of these is
-// a thing you can miss - they are there to tell you where you are round the lap.
+// The chequer itself, across a line of the given length, centred on whatever
+// the caller has already translated and rotated to. Laid out in its own helper
+// so the gate that is the start/finish and a bare lap line are the same paint.
+function chequerStrip(len){
+  const sq=50, rows=Math.max(2, Math.round(len/sq));
+  for(let r=0;r<rows;r++) for(let j=0;j<2;j++){
+    ctx.fillStyle=(r+j)%2?'#f2f4f8':'#11151b';
+    ctx.fillRect(-len/2+r*(len/rows), -sq+j*sq, len/rows, sq);
+  }
+}
+
+// The lines painted across the track. The start/finish is in chequer and every
+// other gate is a marker line, the way a circuit paints the end of a sector.
+// Which is which comes from where they sit, not the order they are listed in:
+// a course whose gates are all mid-lap gets its chequer laid across the road at
+// the start, rather than on the first sector marker. Laps are counted off the
+// course itself, so none of these is a thing you can miss - they are there to
+// tell you where you are round the lap.
 function drawGates(){
-  if(!GATES.length) return;
+  if(!GATES.length && GATE_FINISH>=0) return;
   ctx.save(); worldTransform();
   GATE_INFO.forEach((gi, k)=>{
     ctx.save();
     ctx.translate(gi.mid[0], gi.mid[1]);
     ctx.rotate(gi.deg*Math.PI/180);        // +x now runs along the gate, +y forwards
-    if(k===0){
-      const sq=50, rows=Math.max(2,Math.round(gi.len/sq));
-      for(let r=0;r<rows;r++) for(let j=0;j<2;j++){
-        ctx.fillStyle=(r+j)%2?'#f2f4f8':'#11151b';
-        ctx.fillRect(-gi.len/2+r*(gi.len/rows), -sq+j*sq, gi.len/rows, sq);
-      }
+    if(k===GATE_FINISH){
+      chequerStrip(gi.len);
     } else {
       // a broad painted line, in the dashes a sector line is marked with
       const th=26, dash=Math.max(40, gi.len/9);
@@ -3611,6 +3654,17 @@ function drawGates(){
     }
     ctx.restore();
   });
+  // No gate on the lap line, so paint one there: square across the road, as
+  // wide as the road is, clipped to it so it cannot spill onto the grass.
+  if(GATE_FINISH<0 && PATH){
+    const q=pathPoint(LAP_S);
+    ctx.save();
+    if(KERB_PATH) ctx.clip(KERB_PATH,'evenodd');
+    ctx.translate(q.x, q.y);
+    ctx.rotate(q.heading + Math.PI/2);    // +x across the road, +y along it
+    chequerStrip(PATH.w);
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -3982,9 +4036,16 @@ function drawMinimap(){
   if(IS_LEAGUE){
     ctx.lineWidth=2.4*DPR; ctx.lineCap='butt';
     GATES.forEach((g,k)=>{
-      ctx.strokeStyle = k===0 ? 'rgba(242,244,248,.9)' : 'rgba(242,244,248,.45)';
+      ctx.strokeStyle = k===GATE_FINISH ? 'rgba(242,244,248,.9)' : 'rgba(242,244,248,.45)';
       ctx.beginPath(); ctx.moveTo(mx(g[0][0]),my(g[0][1])); ctx.lineTo(mx(g[1][0]),my(g[1][1])); ctx.stroke();
     });
+    // and the lap line itself, where no gate marks it
+    if(GATE_FINISH<0 && PATH){
+      const q=pathPoint(LAP_S), h=PATH.w/2;
+      const nx=-Math.sin(q.heading)*h, ny=Math.cos(q.heading)*h;
+      ctx.strokeStyle='rgba(242,244,248,.9)';
+      ctx.beginPath(); ctx.moveTo(mx(q.x-nx),my(q.y-ny)); ctx.lineTo(mx(q.x+nx),my(q.y+ny)); ctx.stroke();
+    }
   } else for(let i=0;i<TRACK.checkpoints.length;i++){
     if(S.hits[i]) continue;
     const c=TRACK.checkpoints[i];

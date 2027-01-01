@@ -89,9 +89,11 @@ const DEFAULTS = {
   mode: 'trial',        // 'trial' = the original one-way run; 'league' = laps of a loop
   laps: 3,              // League only: how many times round
   gates: [],            // League only: [[[x1,y1],[x2,y2]]...] lines across the track.
-                        // gates[0] is the start/finish line and sits on the start
-                        // position; the rest are the lap's checkpoints, and all of
-                        // them have to be crossed before the line counts a lap.
+                        // Paint, not gates to pass: laps are counted off the course
+                        // itself, so none of them can be missed. A gate on the start
+                        // position is the start/finish and is drawn in chequer; the
+                        // rest are sector markers. A course may have none at all, and
+                        // then the chequer is laid across the road at the start.
   start: [0, 0], finish: [1000, 0], finishYaw: 0, startStyle: 'dot',
   coinR: 55, coinBonus: 0.5, edgePad: 50,
   gold: 30, silver: 45, bronze: 60
