@@ -476,7 +476,7 @@
     "id": "the-rexinator",
     "title": "Rexy Racer — Level Two - The Rexinator",
     "description": "Two laps of the Rexy R, bridges and all. Pick a car, and chase a ghost.",
-    "thumb": "art/the-rexinator.png?v=799bb565",
+    "thumb": "art/the-rexinator.png?v=b6fb1dab",
     "url": "games/racer/index.html?level=the-rexinator",
     "inputs": [
       "rexy_wheels",
