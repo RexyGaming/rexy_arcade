@@ -20,6 +20,7 @@ a hidden level counts. --live puts it out for everybody. Left off, an existing
 level keeps what it has and a new one goes out live.
 """
 import base64
+import hashlib
 import io
 import json
 import os
@@ -109,11 +110,17 @@ def main(path, category=None, status=None):
     with io.open(lvl_path, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
 
+    # The card art is a CSS background-image, and a browser will hold on to one
+    # of those through a hard reload - Safari especially. So the path carries a
+    # short hash of the bytes: it only changes when the picture does, which
+    # keeps ordinary caching while making a redraw impossible to miss.
     thumb_rel = None
     if thumb and thumb.startswith('data:image/png;base64,'):
+        png = base64.b64decode(thumb.split(',', 1)[1])
         thumb_rel = 'art/%s.png' % lid
         with open(os.path.join(ROOT, thumb_rel), 'wb') as f:
-            f.write(base64.b64decode(thumb.split(',', 1)[1]))
+            f.write(png)
+        thumb_rel += '?v=' + hashlib.md5(png).hexdigest()[:8]
 
     gpath = os.path.join(ROOT, 'games.json')
     with io.open(gpath, encoding='utf-8') as f:

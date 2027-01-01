@@ -299,7 +299,7 @@
     "id": "level-one-the-butterfly-effect",
     "title": "Rexy Racer — Level One - The Butterfly Effect",
     "description": "Three laps of a figure of eight. Pick a car, and chase a ghost.",
-    "thumb": "art/level-one-the-butterfly-effect.png",
+    "thumb": "art/level-one-the-butterfly-effect.png?v=fde0edab",
     "url": "games/racer/index.html?level=level-one-the-butterfly-effect",
     "inputs": [
       "rexy_wheels",
@@ -476,7 +476,7 @@
     "id": "the-rexinator",
     "title": "Rexy Racer — Level Two - The Rexinator",
     "description": "Two laps of the Rexy R, bridges and all. Pick a car, and chase a ghost.",
-    "thumb": "art/the-rexinator.png",
+    "thumb": "art/the-rexinator.png?v=799bb565",
     "url": "games/racer/index.html?level=the-rexinator",
     "inputs": [
       "rexy_wheels",
