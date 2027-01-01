@@ -177,6 +177,19 @@
 .ghostpick .ghostwipe .seg:hover{opacity:1}
   .ghostpick .seg{display:flex; justify-content:space-between; align-items:baseline; gap:10px; width:100%}
   .ghostpick .seg small{opacity:.65; font-size:11.5px; font-weight:600}
+  .ghostpick .ghostrow.muted{opacity:.38}
+  .ghostpick .noghost{margin-top:8px; display:flex; justify-content:center}
+  .ghostpick .tick{display:flex; align-items:center; gap:9px; background:none; border:0;
+                   color:#5d6b7a; font:inherit; font-size:12.5px; font-weight:700;
+                   padding:5px 8px; border-radius:8px; cursor:pointer}
+  .ghostpick .tick i{width:15px; height:15px; flex:0 0 15px; border-radius:4px;
+                     border:1.5px solid #9aa6b5; display:grid; place-items:center;
+                     font-style:normal; font-size:11px; line-height:1; color:#3a2d00}
+  .ghostpick .tick.on{color:#27303d}
+  .ghostpick .tick.on i{background:#ffc233; border-color:#e0a413}
+  .ghostpick .tick:hover{color:#27303d}
+  .ghostpick .tick:hover i{border-color:#5d6b7a}
+  .setuptop{margin:2px 0 12px}
   .unposted{margin:10px 0 2px; padding:8px 10px; border-radius:8px; text-align:center;
     background:rgba(246,190,26,.16); color:#7a5c00; font-size:12.5px; line-height:1.4}
 </style>
@@ -1233,6 +1246,11 @@ const ghostKey=c=>'rexyGhost:'+LEVEL_ID+':'+(c||'mouse');
 let GHOST=null;          // the ghost being raced this run, unpacked and ready
 let SOLID=true;          // are the two Clappys solid? 2-player ghost mode turns this off
 let ghostOn=store.get('rexyGhostMode','1')==='1';
+// League's own opt-out, separate from classic's Ghost mode toggle. Off to begin
+// with: chasing somebody is the point of a League lap, and this is for the times
+// you would rather have the road to yourself. Remembered, so a run of solo laps
+// does not mean ticking it again every time.
+let noGhost=store.get('rexyNoGhost','0')==='1';
 let ghostNote='';        // what the result card has to say about the stored best
 let ghostSavedAs=null;   // which control's shelf this run's ghost went on
 
@@ -1686,7 +1704,10 @@ function downloadGhost(){
 // A run is starting: decide what is being raced, and whether the two Clappys
 // can touch each other.
 function armGhost(n){
-  GHOST = (IS_LEAGUE || (ghostOn && n===1)) ? raceGhost() : null;
+  // On your own in League, the No ghost box wins. Two players never see that
+  // box, so it is kept off them, and classic is untouched either way.
+  const solo = IS_LEAGUE && n===1 && noGhost;
+  GHOST = (!solo && (IS_LEAGUE || (ghostOn && n===1))) ? raceGhost() : null;
   // League is ghost racing by definition - two players never touch, so neither
   // can shove the other off and both times stand up on the board.
   SOLID = IS_LEAGUE ? false : !(ghostOn && n>1);
@@ -2346,14 +2367,26 @@ function ghostPick(){
     ? '<div class="ghostwipe"><button class="seg sm" data-m="forget">\u267b\ufe0f Forget my '
       + (mine>1 ? mine+' recorded laps' : 'recorded lap') + ' here</button></div>'
     : '';
+  // A tickbox, not a checkbox: the kit steers the card with the wheels by
+  // walking its buttons, so anything you have to be able to reach has to be
+  // one. This one looks like a box and behaves like a box.
+  const box = '<div class="noghost"><button class="tick'+(noGhost?' on':'')+'"'
+            + ' data-m="noghost" role="checkbox" aria-checked="'+(noGhost?'true':'false')+'">'
+            + '<i>'+(noGhost?'\u2713':'')+'</i>'
+            + '<span>No ghost \u2014 just me and the clock</span></button></div>';
   return '<div class="ghostpick"><div class="pickhead">Racing against</div>'
-       + '<div class="ghostrow">'+opts+'</div>'+wipe+'</div>';
+       + '<div class="ghostrow'+(noGhost?' muted':'')+'">'+opts+'</div>'+wipe+box+'</div>';
 }
 function setupCard(){
   const car=carFor(setupWho);
   let h='<div class="setuphead"><div class="lvname">'+esc(TRACK.title)+'</div>'
       + '<div class="sub">'+(setupFor>1?'2 Players':'1 Player')+' \u00b7 '
       + TRACK.laps+' lap'+(TRACK.laps===1?'':'s')+'</div></div>';
+  // The one button everybody came for, where it can be seen without scrolling.
+  // Name, cars and ghosts make a long card on a phone, and Start race used to
+  // sit under the lot of it.
+  h+='<div class="rxp-modes modes setuptop"><button data-m="go">Start race</button>'
+    +'<button class="ghost" data-m="back">\u2190 Back</button></div>';
   h+=nameRow();
   if(setupFor>1){
     h+='<div class="whorow">'+[0,1].map(i=>{
@@ -2367,8 +2400,6 @@ function setupCard(){
   else h+='<div class="note">Two players never touch in League \u2014 you each drive your own line, '
         + 'and you both get the chance to put your time on the board afterwards.</div>';
   if(CARS.statNote) h+='<div class="note">'+esc(CARS.statNote)+'</div>';
-  h+='<div class="rxp-modes modes"><button data-m="go">Start race</button>'
-    +'<button class="ghost" data-m="back">\u2190 Back</button></div>';
   return h;
 }
 // Two things a League title card needs that the kit cannot be told at build
@@ -2427,6 +2458,7 @@ function onSetup(m){
   if(m==='go'){ rp.start(setupFor); return; }
   if(m && m.indexOf('who:')===0){ setupWho=+m.slice(4); redrawSetup(); return; }
   if(m==='forget'){ forgetMyLaps(); setupGhost=''; redrawSetup(); return; }
+  if(m==='noghost'){ noGhost=!noGhost; store.set('rexyNoGhost',noGhost?'1':'0'); redrawSetup(); return; }
   if(m && m.indexOf('gh:')===0){ setupGhost=m.slice(3); redrawSetup(); return; }
   if(m && m.indexOf('car:')===0){ setCar(setupWho, m.slice(4)); redrawSetup(); return; }
   redrawSetup();
@@ -3906,12 +3938,27 @@ function drawMinimap(){
   for(const r of ROAD_PATHS){ ctx.lineWidth=Math.max(1.5*DPR/s,r.w); ctx.stroke(r.path); }
   if(KERB_PATH){ ctx.fillStyle='#39424f'; ctx.fill(KERB_PATH,'evenodd'); }
   ctx.restore();
-  // street furniture, in its own colours, drawn under the checkpoint pips
+  // Street furniture, in its own colours, drawn under the checkpoint pips.
+  // A tyre wall is a wall, not a dot: it has a length and a bearing, and on a
+  // map that is the whole of its use - it is how you read where the course is
+  // fenced. So it goes down as a bar along its own long axis, in a cool blue
+  // that stands off both the orange cones and the dark panel behind them.
+  const TYRE_INK='rgba(111,179,224,.82)';
   for(const o of TRACK.obstacles){
+    if(o.t==='tyres'){
+      const hx=o.hx||0, hy=o.hy||0, a=(o.a||0)*Math.PI/180;
+      const long=Math.max(hx,hy), thick=Math.min(hx,hy);
+      const th=a+(hy>hx?Math.PI/2:0), dx=Math.cos(th)*long, dy=Math.sin(th)*long;
+      ctx.beginPath();
+      ctx.moveTo(mx(o.x-dx),my(o.y-dy)); ctx.lineTo(mx(o.x+dx),my(o.y+dy));
+      ctx.strokeStyle=TYRE_INK; ctx.lineCap='round';
+      ctx.lineWidth=Math.max(2.4*DPR, 2*thick*s);
+      ctx.stroke();
+      continue;
+    }
     ctx.beginPath();ctx.arc(mx(o.x),my(o.y),1.8*DPR,0,Math.PI*2);
     ctx.fillStyle = o.t==='cone' ? 'rgba(232,98,42,.88)'
-                  : o.t==='barrel' ? 'rgba(201,59,59,.88)'
-                  : o.t==='tyres' ? 'rgba(60,65,73,.92)' : 'rgba(140,133,128,.88)';
+                  : o.t==='barrel' ? 'rgba(201,59,59,.88)' : 'rgba(140,133,128,.88)';
     ctx.fill();
   }
   if(IS_LEAGUE){

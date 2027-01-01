@@ -2017,7 +2017,24 @@ function makeThumb(lvl) {
   }
   g.restore();
   const dot = (x, y, r, col) => { g.beginPath(); g.arc(X(x), Y(y), r, 0, Math.PI * 2); g.fillStyle = col; g.fill(); };
-  for (const o of lvl.obstacles) dot(o.x, o.y, o.t === 'cone' ? 2.2 : o.t === 'barrel' ? 3.2 : 5.5, o.t === 'cone' ? '#f96527' : o.t === 'barrel' ? '#c93b3b' : '#8d949e');
+  // A tyre wall has a length and a bearing, and on a card that is the whole of
+  // its use - it shows where the course is fenced. So it is drawn as a bar
+  // along its own long axis, in a pale slate that stands off the cones.
+  for (const o of lvl.obstacles) {
+    if (o.t === 'tyres') {
+      const hx = o.hx || 0, hy = o.hy || 0, a = (o.a || 0) * Math.PI / 180;
+      const long = Math.max(hx, hy), thick = Math.min(hx, hy);
+      const th = a + (hy > hx ? Math.PI / 2 : 0), dx = Math.cos(th) * long, dy = Math.sin(th) * long;
+      g.beginPath();
+      g.moveTo(X(o.x - dx), Y(o.y - dy)); g.lineTo(X(o.x + dx), Y(o.y + dy));
+      g.strokeStyle = '#6fb3e0'; g.lineCap = 'round';
+      g.lineWidth = Math.max(3.4, 2 * thick * s);
+      g.stroke();
+      continue;
+    }
+    dot(o.x, o.y, o.t === 'cone' ? 2.2 : o.t === 'barrel' ? 3.2 : 5.5,
+        o.t === 'cone' ? '#f96527' : o.t === 'barrel' ? '#c93b3b' : '#8d949e');
+  }
   dot(lvl.start[0], lvl.start[1], 8, '#ce2a7c');
   dot(lvl.finish[0], lvl.finish[1], 8, '#f6be1a');
   return c.toDataURL('image/png');
