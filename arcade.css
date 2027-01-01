@@ -42,6 +42,20 @@
 .tagline{font-size:.66rem; letter-spacing:.14em; text-transform:uppercase;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;}
 
+/* Full screen and its key, as one chip: the glyph does it, the letter beside
+   it says which key does it and is the way to change that key. */
+.fullkey{display:flex; align-items:center; flex:none; margin-left:auto;}
+.fullkey button{padding:7px 10px; letter-spacing:0; text-transform:none;
+  line-height:1; border-radius:0;}
+.fullkey #btnFullToggle{border-radius:8px 0 0 8px; border-right:0; font-size:.95rem;
+  padding:6px 10px;}
+.fullkey #btnFullBind{border-radius:0 8px 8px 0; font-size:.68rem; font-weight:700;
+  letter-spacing:.06em; text-transform:uppercase; min-width:28px;}
+.fullkey #btnFullBind.listening{color:var(--text); border-color:var(--pink);
+  background:var(--surface2); text-transform:none; letter-spacing:0;}
+.fullkey button:hover{position:relative; z-index:1;}
+@media (max-width:640px){ .fullkey{display:none;} }
+
 .authbar{display:flex; align-items:center; gap:10px; min-width:0;}
 .authbar .who{font-size:.8rem; white-space:nowrap; overflow:hidden;
   text-overflow:ellipsis; max-width:44vw;}

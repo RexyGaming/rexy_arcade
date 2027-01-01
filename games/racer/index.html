@@ -608,15 +608,27 @@ let PLAY_FULL=false, ARC_FULL=false;
 // to this one, so this page cannot see it: the shell says so instead.
 const isFull = () => IN_ARCADE ? ARC_FULL
                                : !!(document.fullscreenElement || document.webkitFullscreenElement);
-function askFullscreen(){
+function askFullscreen(want){
   if(IN_ARCADE){
-    try{ window.parent.postMessage({ type:'rexy:fullscreen', id:GAME_ID }, location.origin); }catch(e){}
+    try{ window.parent.postMessage({ type:'rexy:fullscreen', id:GAME_ID, want }, location.origin); }catch(e){}
     return;
   }
+  if(want===false || (want==='toggle' && isFull())){ askLeaveFullscreen(); return; }
   if(isFull()) return;
   const el=document.documentElement, f=el.requestFullscreen||el.webkitRequestFullscreen;
   if(!f) return;
   try{ const pr=f.call(el); if(pr&&pr.catch) pr.catch(()=>{}); }catch(e){}
+}
+function askLeaveFullscreen(){
+  const x=document.exitFullscreen||document.webkitExitFullscreen;
+  if(!x) return;
+  try{ const pr=x.call(document); if(pr&&pr.catch) pr.catch(()=>{}); }catch(e){}
+}
+// A button has to say which way it goes, and the pause card is drawn once - so
+// it is re-labelled wherever it is showing when full screen changes under it.
+const fullLabel = () => isFull() ? '⤡ Exit full screen' : '⛶ Full screen';
+function relabelFull(){
+  document.querySelectorAll('#card [data-m="fs"]').forEach(b=>{ b.textContent=fullLabel(); });
 }
 // The click that takes the pause card down is the one gesture we get, so the
 // ask has to ride on it - which means catching it on the way down, before the
@@ -645,6 +657,7 @@ document.addEventListener('fullscreenchange', ()=>{
   const f=isFull();
   if(f) PLAY_FULL=true;
   holdEscape(f);
+  relabelFull();
 });
 // The shell says so as soon as it changes, and this has nothing to do with the
 // leaderboard, so it listens on its own rather than waiting for that to connect.
@@ -654,6 +667,7 @@ addEventListener('message', e=>{
   if(!d || d.type!=='rexy:fullscreen') return;
   ARC_FULL=!!d.full;
   if(ARC_FULL && typeof rp!=='undefined' && rp.state==='play') PLAY_FULL=true;
+  relabelFull();
 });
 
 function sfxCoin(){
@@ -2747,12 +2761,14 @@ rp = createPlayers({
       if(SPEC){ SPEC.t=0; SPEC.free=false; SPEC.hint=4; rp.resume(); return; }
       rp.start(rp.count); return;
     }
+    if(m==='fs'){ askFullscreen('toggle'); return; }   // the card stays up: the kit only resumes on Resume
     if(m==='snd'){ soundOn=!soundOn; store.set('rexySound',soundOn?'1':'0'); rp.menu(); return; }
     if(m==='ghost'){ ghostOn=!ghostOn; store.set('rexyGhostMode',ghostOn?'1':'0'); rp.menu(); return; }
   },
   // Restart sits on the pause card: the kit hands any button it does not know
   // to onMenu, so adding one is adding a button and a line.
-  pauseExtra(){ return '<button class="ghost" data-m="restart">↺ Restart</button>'; },
+  pauseExtra(){ return '<button class="ghost" data-m="restart">↺ Restart</button>'
+                      + '<button class="ghost" data-m="fs">'+fullLabel()+'</button>'; },
   pauseInfo(){
     return active().map(q=>(rp.twoP?'P'+(q.i+1)+' ':'')
       +Math.max(0,q.elapsed+q.penalty-q.bonus).toFixed(2)+'s').join(' \u00b7 ');

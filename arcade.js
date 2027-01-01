@@ -37,6 +37,7 @@ const el = {
   userEmail: $("userEmail"), dname: $("dname"), status: $("status"),
   grid: $("grid"), viewHome: $("viewHome"), viewGame: $("viewGame"),
   frame: $("gameFrame"), screen: $("screen"),
+  fullChip: $("fullKeyChip"), btnFullToggle: $("btnFullToggle"), btnFullBind: $("btnFullBind"),
   gTitle: $("gTitle"), gCredit: $("gCredit"),
   fControl: $("fControl"), fPeriod: $("fPeriod"),
   boardBody: $("boardBody"), boardStatus: $("boardStatus"),
@@ -801,17 +802,24 @@ function setFilled(on) {
   if (on) scrollTo(0, 0);
   tellFull();
 }
+// In a game it is the frame that goes full screen, because that is the thing
+// worth filling the screen with. On the front page or a shelf there is no frame
+// to fill, so the page itself goes - which is what you want when you are just
+// browsing the grid on a telly.
 const goFull = () => {
-  const s = el.screen;
+  const s = activeGame ? el.screen : document.documentElement;
   if (anyFull()) return;
-  if (realFull()) (s.requestFullscreen || s.webkitRequestFullscreen).call(s);
-  else setFilled(true);
+  if (realFull() || !activeGame) {
+    const f = s.requestFullscreen || s.webkitRequestFullscreen;
+    if (f) { try { const p = f.call(s); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  } else setFilled(true);
 };
 const leaveFull = () => {
   if (isFilled()) setFilled(false);
   else (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
 };
-$("btnGameFull").onclick = () => { if (!anyFull()) goFull(); else leaveFull(); };
+const toggleFull = () => { if (anyFull()) leaveFull(); else goFull(); };
+$("btnGameFull").onclick = toggleFull;
 $("btnFillExit").onclick = () => leaveFull();   // works in both kinds of full screen now
 // Escape is the browser's way out of full screen and the game's way to pause,
 // and ordinarily the first wins: the window is back before any page hears the
@@ -839,10 +847,85 @@ function holdEscape(on) {
 const tellFull = () => {
   const full = anyFull();
   holdEscape(full);               // and let it go the moment we are out
+  renderFullKey();                // the header chip says which way it goes
   postToGame({ type: "rexy:fullscreen", full });
 };
 document.addEventListener("fullscreenchange", tellFull);
 document.addEventListener("webkitfullscreenchange", tellFull);
+
+// ---------- the full-screen key ----------
+// Full screen is wanted everywhere, not only once a game is open, and on one
+// key rather than a hunt for a button. F to begin with, and rebindable,
+// because a game is entitled to want F for itself.
+//
+// The arcade owns the key rather than each game, which is why it works on the
+// front page and on a shelf. Inside a game the keydown lands in the frame, so
+// the same listener is added to the frame's own window as it loads: the frame
+// is this page's origin, so no game has to forward anything and the players'
+// kit is not touched.
+const FULL_KEY_DEF = "KeyF", FULL_KEY_STORE = "rexyArcade.fullKey";
+let fullKey = FULL_KEY_DEF, bindingFull = false;
+try { fullKey = localStorage.getItem(FULL_KEY_STORE) || FULL_KEY_DEF; } catch (e) {}
+const keyLabel = (code) => (code || "")
+  .replace(/^Key/, "").replace(/^Digit/, "").replace(/^Numpad/, "Num ")
+  .replace(/^Arrow/, "").replace(/^Bracket/, "").replace(/([a-z])([A-Z])/g, "$1 $2")
+  .replace(/^Semicolon$/, ";").replace(/^Quote$/, "'").replace(/^Backquote$/, "`")
+  .replace(/^Minus$/, "-").replace(/^Equal$/, "=").replace(/^Period$/, ".")
+  .replace(/^Comma$/, ",").replace(/^Slash$/, "/").replace(/^Backslash$/, "\\")
+  .replace(/^Space$/, "Space") || "?";
+function renderFullKey() {
+  const full = anyFull();
+  el.btnFullToggle.textContent = full ? "\u2921" : "\u26f6";
+  el.btnFullToggle.title = full ? "Leave full screen" : "Full screen";
+  el.btnFullBind.classList.toggle("listening", bindingFull);
+  el.btnFullBind.textContent = bindingFull ? "press a key\u2026" : keyLabel(fullKey);
+  el.btnFullBind.title = bindingFull
+    ? "Press the key you want, or Escape to leave it alone"
+    : "Full screen is on " + keyLabel(fullKey) + ". Click to change it.";
+}
+function setFullKey(code) {
+  fullKey = code;
+  try { localStorage.setItem(FULL_KEY_STORE, code); } catch (e) {}
+}
+// A key a game is using is not ours to take: the kit calls preventDefault on
+// anything it has acted on, including every key while it is listening for one
+// to bind, so a prevented key is left well alone.
+const typingIn = (t) => !!t && (t.nodeName === "INPUT" || t.nodeName === "TEXTAREA"
+  || t.nodeName === "SELECT" || t.isContentEditable);
+function onFullKey(e, fromFrame) {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (bindingFull && !fromFrame) {
+    e.preventDefault(); e.stopPropagation();
+    bindingFull = false;
+    if (e.code !== "Escape" && e.code !== "Enter" && e.code !== "Tab") setFullKey(e.code);
+    renderFullKey();
+    return;
+  }
+  if (e.defaultPrevented || typingIn(e.target)) return;
+  if (e.code !== fullKey) return;
+  e.preventDefault();
+  toggleFull();
+}
+addEventListener("keydown", (e) => onFullKey(e, false));
+el.btnFullToggle.onclick = toggleFull;
+el.btnFullBind.onclick = () => { bindingFull = !bindingFull; renderFullKey(); };
+// Stop listening if they wander off and click something else.
+addEventListener("pointerdown", (e) => {
+  if (!bindingFull || el.fullChip.contains(e.target)) return;
+  bindingFull = false; renderFullKey();
+}, true);
+function armFrameKey() {
+  try {
+    const w = el.frame.contentWindow;
+    if (!w || w.__rexyFullKey) return;
+    w.__rexyFullKey = true;
+    w.addEventListener("keydown", (e) => onFullKey(e, true));
+  } catch (e) {}
+}
+// And a game that loads into a page already full screen has to be told, or it
+// will think it is in a window.
+el.frame.addEventListener("load", () => { armFrameKey(); tellFull(); });
+renderFullKey();
 
 // ---------- the game contract ----------
 // A game posts {type:'rexy:gameover', id, score, control} when a run ends.
@@ -877,7 +960,15 @@ addEventListener("message", (e) => {
   // The game says which control a run is being driven on as it starts, so the
   // board beside it is the board the run is going on - not the one the level
   // happens to open with.
-  if (d.type === "rexy:fullscreen" && activeGame) { goFull(); return; }
+  // A game asking for full screen. Older games just ask to go in; one that
+  // sends `want` can ask to come out or to toggle, which is what a Full screen
+  // button on a pause card needs.
+  if (d.type === "rexy:fullscreen" && activeGame) {
+    if (d.want === "toggle") toggleFull();
+    else if (d.want === false) leaveFull();
+    else goFull();
+    return;
+  }
   if (d.type === "rexy:control" && activeGame && d.id === activeGame.id && d.control) {
     if (filterControl !== d.control && !Rexy.filterCovers(filterControl, d.control)) {
       filterControl = fitFilter(activeGame, d.control, d.control);
