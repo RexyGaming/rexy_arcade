@@ -208,6 +208,7 @@ function cardHTML(g) {
     <div class="thumb"${thumb}></div>
     <div class="body">
       <h2>${esc(g.title)}</h2>
+      ${g.credit ? `<div class="credit">${esc(g.credit)}</div>` : ""}
       <div class="desc">${esc(g.description || "")}</div>
       ${g.bonuses && g.bonuses.length ? `<div class="bonusline" data-bonus="${esc(g.id)}">🔍 ${g.bonuses.length} bonuses to discover</div>` : ""}
       <div class="foot">

@@ -153,6 +153,9 @@
 }
 .gcard .body{padding:14px 16px 16px;}
 .gcard h2{font-size:.98rem; margin-bottom:5px;}
+/* Who made the level, under its name - smaller than the blurb, so it reads as a
+   credit and not as part of the description. */
+.gcard .credit{font-size:.68rem; color:var(--muted); opacity:.85; margin:-2px 0 6px;}
 .gcard .desc{font-size:.8rem; color:var(--muted); line-height:1.45; min-height:2.3em;}
 .gcard .foot{display:flex; align-items:center; justify-content:space-between;
   gap:10px; margin-top:12px;}

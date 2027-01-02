@@ -476,6 +476,7 @@
     "id": "the-rexinator",
     "title": "Rexy Racer — Level Two - The Rexinator",
     "description": "Two laps of the Rexy R, bridges and all. Pick a car, and chase a ghost.",
+    "credit": "Designed and named by James Clark",
     "thumb": "art/the-rexinator.png?v=1e905ee8",
     "url": "games/racer/index.html?level=the-rexinator",
     "inputs": [
